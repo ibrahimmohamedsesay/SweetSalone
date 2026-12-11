@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>DI KONTRI</title>
+<meta name="claude:search" content="A 3D open-world game set across Sierra Leone, with Freetown built on its real main roads and neighbourhoods and the rest of the country scaled down around it. Players walk, ride okadas, kekes and poda-podas, take passenger and delivery jobs, talk to townspeople who have jobs and daily routines, buy food at market stalls, go inside mosques, churches, clinics and bars, and hear the call to prayer, bells and car radio stations. Third-person city sandbox with a light police wanted level for reckless driving and no weapons, for touch or keyboard.">
+<!-- three.js r160 is bundled in vendor/, so the game runs without internet -->
+<script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.min.js","three/addons/":"./vendor/three/examples/jsm/"}}</script>
+<style>
+/* VOICE: warm Salone street energy in a third-person city-game housing; never gritty
+   IDEA: hand-painted poda-poda signwriting and flag-stripe trim on a dusk-dark HUD
+   PICTURE: the live 3D city; title poster of Freetown hills at golden hour with an okada
+   COLOUR and TYPE: flag green #21c55d, ocean blue #1597d6, white; dusk ink #07100c; warm yellow accent; system sans-serif
+   LAYOUT: full-bleed game; radar bottom-left, street and area name bottom-right, money top-right, thumb controls */
+ :root{color-scheme:dark;--g:#21c55d;--b:#1597d6;--y:#e8c547;--ink:#07100c;--card:#0d1512;--cink:#edf4ef;--line:#26352e;--soft:#151f1b;--hud:rgba(7,13,10,.78)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#07100c;color:#fff;font:15px/1.45 Inter,"Segoe UI",Arial,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+button{font:inherit;cursor:pointer;border:0;color:inherit}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#game{position:fixed;inset:0;width:100%;height:100%;display:block}
+#title{position:fixed;inset:0;z-index:50;display:none;place-items:center;background:#07100c url("./assets/dikontri-heroes.jpg") center/cover no-repeat;overflow:hidden}
+#title::before{content:"";position:absolute;inset:-5%;background:url("./assets/dikontri-heroes.jpg") center/cover no-repeat;filter:saturate(.78) contrast(1.08);animation:titlePan 18s ease-in-out infinite alternate;transform:scale(1.08)}
+#title::after{content:"";position:absolute;inset:0;background:radial-gradient(circle at 50% 46%,rgba(5,12,8,.08),rgba(3,8,6,.62) 82%),linear-gradient(0deg,rgba(3,8,6,.64),transparent 58%);pointer-events:none}
+#title svg{display:none}
+#title .flag{position:absolute;inset:0;z-index:1;opacity:.22;mix-blend-mode:screen;background:linear-gradient(90deg,rgba(33,197,93,.52) 0 33.3%,rgba(255,255,255,.48) 33.3% 66.6%,rgba(21,151,214,.52) 66.6%);animation:flagFade 7s ease-in-out infinite alternate}
+.tcard{position:relative;z-index:3;margin:calc(18px + env(safe-area-inset-top)) 16px calc(18px + env(safe-area-inset-bottom));padding:26px 30px;max-width:620px;width:min(620px,calc(100% - 32px));background:rgba(5,13,9,.86);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.16);border-top:3px solid var(--g);border-radius:10px;text-align:center;box-shadow:0 26px 90px rgba(0,0,0,.68);animation:cardEnter .9s cubic-bezier(.22,.9,.35,1) both}
+.tcard h1{margin:0;font-size:clamp(54px,9vw,96px);line-height:.84;font-weight:900;letter-spacing:-.07em;color:#fff;text-transform:uppercase;text-shadow:0 7px 0 rgba(0,0,0,.28)}
+.tcard h1 span{color:var(--g)}
+.tcard p{margin:14px auto 0;color:#d5dfd8;font-size:16px;max-width:460px}
+.tcard small{display:block;margin-top:12px;color:#91a098;font-size:11px;line-height:1.45}
+#play{margin-top:18px;min-width:180px;min-height:48px;padding:8px 24px;border-radius:5px;background:var(--g);color:#06110b;font-size:15px;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
+#play:hover:not(:disabled){background:#38d977}
+#play:disabled{background:#304038;color:#84978d;cursor:progress}
+#startupActions{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:8px;margin:18px auto 0;max-width:560px}
+#startupActions button{min-height:46px;padding:8px 16px;border-radius:5px;background:#1a2922;color:#dce8df;border:1px solid #34483d;font-size:14px;font-weight:750}
+#startupActions button:hover:not(:disabled){background:#25382f;border-color:#526d60}
+#startupActions button:disabled{opacity:.45;cursor:not-allowed}
+#startupActions #play{flex-basis:100%;margin:0;min-height:50px;background:var(--g);color:#06110b;border:0;font-size:15px}
+#startupActions #register{border-color:#476a55;color:#a9eabc}
+#startupActions #startupSettings{border-color:#526d60;color:#c8d8ce}
+#startupActions #storyMode{border-color:#7b682f;color:#f2da82}
+#startupActions #liveMode{border-color:#2b6f82;color:#99def2}
+#registerOv{z-index:60}
+#prog{height:3px;border-radius:0;background:#26352e;margin:16px 0 0;width:100%;overflow:hidden}
+#prog i{display:block;height:100%;width:0;background:var(--g);transition:width .25s}
+#step{font-size:12px;color:#89a093;margin-top:7px;min-height:18px;letter-spacing:.02em}
+#intro,#loader{position:fixed;inset:0;z-index:70;overflow:hidden;background:#07100c;color:#fff}
+#intro{display:grid;place-items:center}
+#introBack{position:absolute;inset:-4%;background:url("./assets/freetown-intro.jpg") center/cover no-repeat;filter:saturate(.9) contrast(1.08);animation:introBuild 5s ease-out both}
+#introBack::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(3,8,6,.7),rgba(3,8,6,.08) 48%,rgba(3,8,6,.64)),radial-gradient(circle at 50% 45%,rgba(255,210,90,.16),transparent 52%)}
+#introTitle{position:absolute;z-index:4;left:50%;top:50%;transform:translate(-50%,-50%) perspective(900px) rotateX(0deg) rotateY(-12deg);transform-style:preserve-3d;text-align:center;animation:title3D 5s cubic-bezier(.19,.88,.25,1) both}
+#introTitle h1{margin:0;font-size:clamp(70px,15vw,180px);line-height:.78;letter-spacing:-.09em;color:#fff;text-shadow:2px 2px 0 #7a9e86,4px 4px 0 #4a735c,6px 6px 0 #2d503c,9px 9px 18px rgba(0,0,0,.72)}
+#introTitle h1 span{color:var(--g);text-shadow:2px 2px 0 #0b702f,4px 4px 0 #075823,6px 6px 0 #043b19,9px 9px 18px rgba(0,0,0,.72)}
+#introTitle p{margin:18px 0 0;font-size:clamp(12px,2vw,18px);letter-spacing:.24em;text-transform:uppercase;color:#f2d883;text-shadow:0 3px 8px #000}
+#introFlash{position:absolute;z-index:5;left:50%;top:72%;transform:translateX(-50%);width:min(680px,90vw);text-align:center}
+.flashCard{position:absolute;left:0;right:0;top:0;opacity:0;transform:translateY(18px) scale(.96);font-size:clamp(16px,3vw,28px);font-weight:850;letter-spacing:.08em;text-transform:uppercase;text-shadow:0 4px 14px #000}
+.flashCard small{display:block;margin-top:5px;font-size:clamp(10px,1.5vw,14px);letter-spacing:.13em;color:#f2d883}
+.flashCard:nth-child(1){animation:flashOne 5s ease both}.flashCard:nth-child(2){animation:flashTwo 5s ease both}.flashCard:nth-child(3){animation:flashThree 5s ease both}.flashCard:nth-child(4){animation:flashFour 5s ease both}
+#introVignette{position:absolute;inset:0;z-index:3;background:radial-gradient(circle at 50% 44%,transparent 20%,rgba(3,8,6,.42) 72%,rgba(3,8,6,.9));pointer-events:none}
+#introBars{position:absolute;inset:0;z-index:2;pointer-events:none}
+#introBars::before,#introBars::after{content:"";position:absolute;left:0;right:0;height:6px;background:linear-gradient(90deg,var(--g) 0 33.3%,#fff 33.3% 66.6%,var(--b) 66.6%);box-shadow:0 0 30px rgba(255,255,255,.35)}
+#introBars::before{top:0}#introBars::after{bottom:0}
+#intro::after{content:"";position:absolute;inset:0;background:radial-gradient(circle at 50% 45%,rgba(255,210,90,.12),transparent 40%),linear-gradient(0deg,#07100c 0%,transparent 45%);pointer-events:none}
+#introSky{position:absolute;inset:0;background:linear-gradient(#83cee3 0%,#d8e8d7 43%,#f2c66f 62%,#07100c 62%);animation:introSky 10s linear both}
+#introSun{position:absolute;left:72%;top:20%;width:92px;height:92px;border-radius:50%;background:#ffd36a;box-shadow:0 0 70px #ffd36a;animation:introSun 10s ease-in-out both}
+#introGround{position:absolute;left:0;right:0;bottom:0;height:38%;background:linear-gradient(#1b5b3b,#07100c)}
+#introCity{position:absolute;left:0;right:0;bottom:18%;height:45%;display:flex;align-items:flex-end;justify-content:center;gap:8px;padding:0 4vw}
+.tower{width:clamp(38px,7vw,92px);height:var(--h);background:#d8d3c5;border:3px solid #26352e;box-shadow:inset 0 0 0 4px rgba(255,255,255,.12);transform-origin:bottom;animation:raiseTower 10s cubic-bezier(.22,.7,.18,1) both;animation-delay:var(--d)}
+.tower::before{content:"";position:absolute;inset:14px 8px;background:repeating-linear-gradient(0deg,transparent 0 18px,#1a6f82 18px 25px,transparent 25px 34px),repeating-linear-gradient(90deg,transparent 0 18px,#1a6f82 18px 25px,transparent 25px 34px);opacity:.8}
+.tower:nth-child(2n){background:#e0ad70}.tower:nth-child(3n){background:#b5d6d4}
+#introCrane{position:absolute;left:12%;bottom:38%;width:38%;height:7px;background:#e8c547;transform-origin:left;animation:craneIn 10s ease-out both}
+#introCrane::before{content:"";position:absolute;left:0;bottom:-2px;width:8px;height:240px;background:#e8c547}
+#introCrane::after{content:"";position:absolute;right:-22px;top:-22px;width:44px;height:44px;border:5px solid #e8c547;border-top:0;border-radius:0 0 50% 50%}
+#introLogo{position:absolute;z-index:3;top:7%;left:50%;transform:translateX(-50%);text-align:center;animation:introLogo 10s ease-out both}
+#introLogo b{display:block;font-size:clamp(54px,10vw,112px);line-height:.85;letter-spacing:-.07em;text-shadow:0 8px 0 rgba(0,0,0,.25)}
+#introLogo b span{color:var(--g)}
+#introLogo small{display:block;margin-top:12px;font-size:14px;letter-spacing:.16em;text-transform:uppercase;color:#dce9df}
+#introSkip{position:absolute;right:18px;bottom:18px;z-index:4;padding:8px 12px;border-radius:5px;background:rgba(7,16,12,.72);border:1px solid rgba(255,255,255,.25);font-size:12px}
+#loader{display:none}
+#loader.on{display:block}
+.loadSlide{position:absolute;inset:-3%;background-position:center;background-size:cover;opacity:0;transform:scale(1.08);transition:opacity 1.2s ease,transform 7s ease}
+.loadSlide.on{opacity:.78;transform:scale(1)}
+.loadShade{position:absolute;inset:0;background:radial-gradient(circle at 50% 45%,rgba(5,12,8,.18),rgba(3,8,6,.92) 78%),linear-gradient(0deg,rgba(3,8,6,.88),transparent 55%)}
+.loadCard{position:absolute;z-index:3;left:50%;top:50%;transform:translate(-50%,-50%);width:min(620px,calc(100% - 32px));padding:30px;text-align:center;background:rgba(5,13,9,.82);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.16);border-top:3px solid var(--g);border-radius:10px}
+.loadCard h2{margin:0;font-size:clamp(42px,8vw,78px);line-height:.9;letter-spacing:-.06em}.loadCard h2 span{color:var(--g)}
+#loadProgress{height:5px;margin-top:22px;background:#26352e;overflow:hidden}#loadProgress i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--g),var(--y),var(--b));transition:width .25s}
+#loadStep{margin-top:10px;min-height:22px;color:#b9c9bf;font-size:13px}
+#loadCaption{position:absolute;z-index:3;left:24px;bottom:24px;font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:#d7e3da}
+@keyframes introSky{from{filter:brightness(.55)}to{filter:brightness(1)}}
+@keyframes introSun{from{transform:translateY(120px) scale(.7);opacity:.2}to{transform:none;opacity:1}}
+@keyframes raiseTower{0%{transform:scaleY(.05);opacity:.15}35%{transform:scaleY(.05);opacity:.4}100%{transform:scaleY(1);opacity:1}}
+@keyframes craneIn{0%{transform:translateX(-120%) rotate(-8deg);opacity:0}25%{opacity:1}100%{transform:none;opacity:1}}
+@keyframes introLogo{0%,35%{opacity:0;transform:translate(-50%,18px)}55%,100%{opacity:1;transform:translate(-50%,0)}}
+@keyframes introBuild{0%{transform:scale(1.2);filter:saturate(.45) contrast(1.25) brightness(.45)}55%{filter:saturate(.8) contrast(1.12) brightness(.78)}100%{transform:scale(1);filter:saturate(1) contrast(1.04) brightness(.92)}}
+@keyframes title3D{0%{opacity:0;transform:translate(-50%,-50%) perspective(900px) rotateX(35deg) rotateY(-48deg) scale(.35)}18%{opacity:1}55%{opacity:1;transform:translate(-50%,-50%) perspective(900px) rotateX(0deg) rotateY(8deg) scale(1)}82%,100%{opacity:0;transform:translate(-50%,-50%) perspective(900px) rotateX(-8deg) rotateY(22deg) scale(1.12)}}
+@keyframes flashOne{0%,18%{opacity:0}20%,30%{opacity:1;transform:none}32%,100%{opacity:0}}
+@keyframes flashTwo{0%,30%{opacity:0}32%,43%{opacity:1;transform:none}45%,100%{opacity:0}}
+@keyframes flashThree{0%,43%{opacity:0}45%,56%{opacity:1;transform:none}58%,100%{opacity:0}}
+@keyframes flashFour{0%,56%{opacity:0}58%,82%{opacity:1;transform:none}84%,100%{opacity:0}}
+@keyframes titlePan{from{transform:scale(1.08) translate3d(-1.5%,0,0)}to{transform:scale(1.14) translate3d(1.5%,0,0)}}
+@keyframes flagFade{from{opacity:.08}to{opacity:.26}}
+@keyframes cardEnter{from{opacity:0;transform:translateY(24px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes heroFloat{from{translate:0 0}to{translate:0 -10px}}
+#heroOne,#heroTwo{animation:heroFloat 4s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:center}
+#heroTwo{animation-delay:-2s}
+.heroName{font:800 22px Arial,sans-serif;letter-spacing:.12em;fill:#fff;text-anchor:middle}
+.heroRole{font:700 12px Arial,sans-serif;letter-spacing:.12em;fill:#e8c547;text-anchor:middle}
+@media(max-width:700px){.tcard{padding:22px 18px}.tcard h1{font-size:clamp(48px,16vw,78px)}#title svg{opacity:.82}#startupActions button{flex:1 1 42%;min-width:140px}}
+</style>
+<div id="intro">
+  <div id="introBack"></div><div id="introVignette"></div><div id="introBars"></div>
+  <div id="introTitle"><h1>DI <span>KONTRI</span></h1><p>A Sierra Leone story in 3D</p></div>
+  <div id="introFlash">
+    <div class="flashCard">1808 · Freetown<small>A coastal capital shaped by freedom seekers</small></div>
+    <div class="flashCard">Bai Bureh · Sengbeh Pieh<small>Resistance, leadership and national memory</small></div>
+    <div class="flashCard">1961 · Independence<small>A nation begins its own journey</small></div>
+    <div class="flashCard">Gumbay · Bondo · Masquerade<small>Dance, rhythm and living heritage</small></div>
+  </div>
+  <button id="introSkip">Skip intro</button>
+</div>
+<div id="loader">
+  <div class="loadSlide" data-caption="Salone culture" style="background-image:url('./assets/salone-culture.jpg')"></div>
+  <div class="loadSlide" data-caption="Freetown city" style="background-image:url('./assets/salone-city.jpg')"></div>
+  <div class="loadSlide" data-caption="The coast" style="background-image:url('./assets/salone-coast.jpg')"></div>
+  <div class="loadSlide" data-caption="Freetown" style="background-image:url('./assets/freetown-intro.jpg')"></div>
+  <div class="loadSlide" data-caption="Sengbeh Pieh" style="background-image:url('./assets/sengbeh-pieh.jpg')"></div>
+  <div class="loadShade"></div>
+  <div class="loadCard"><p>Loading the country, people and roads…</p><div id="loadProgress"><i></i></div><div id="loadStep">Preparing Sierra Leone…</div></div>
+  <div id="loadCaption">Salone culture</div>
+</div>
+<div id="title">
+  <svg viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+      <radialGradient id="heroGlow" cx=".5" cy=".35" r=".7"><stop offset="0" stop-color="#ffd36a" stop-opacity=".55"/><stop offset="1" stop-color="#07100c" stop-opacity="0"/></radialGradient>
+      <linearGradient id="heroShirt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1eb53a"/><stop offset="1" stop-color="#0b5726"/></linearGradient>
+      <linearGradient id="heroCloth" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4d03f"/><stop offset="1" stop-color="#a56d12"/></linearGradient>
+    </defs>
+    <g transform="translate(-20 196)">
+    <g id="heroOne">
+      <ellipse cx="120" cy="410" rx="158" ry="28" fill="#000" opacity=".32"/>
+      <circle cx="120" cy="178" r="145" fill="url(#heroGlow)"/>
+      <path d="M18 392 Q18 266 120 242 Q222 266 222 392Z" fill="url(#heroShirt)"/>
+      <path d="M48 392 Q74 282 120 262 Q166 282 192 392Z" fill="#122818"/>
+      <path d="M52 156 Q52 74 120 58 Q188 74 188 156 L174 216 Q154 256 120 262 Q86 256 66 216Z" fill="#6a412a"/>
+      <path d="M42 148 Q46 58 120 42 Q194 58 198 148 Q172 108 120 104 Q68 108 42 148Z" fill="#21150f"/>
+      <path d="M58 132 Q120 92 182 132 L196 158 Q120 128 44 158Z" fill="#d7c39a"/>
+      <path d="M58 132 Q82 80 120 86 Q158 80 182 132" fill="none" stroke="#f0e6cf" stroke-width="12" stroke-linecap="round"/>
+      <circle cx="88" cy="174" r="7" fill="#17100c"/><circle cx="152" cy="174" r="7" fill="#17100c"/>
+      <path d="M92 218 Q120 238 148 218" fill="none" stroke="#2a170f" stroke-width="7" stroke-linecap="round"/>
+      <path d="M76 244 Q120 294 164 244 Q156 302 120 318 Q84 302 76 244Z" fill="#2a170f"/>
+      <path d="M76 244 Q92 266 120 272 Q148 266 164 244" fill="none" stroke="#f2dfb0" stroke-width="5"/>
+      <text x="120" y="442" class="heroName">BAI BUREH</text><text x="120" y="466" class="heroRole">Sierra Leone hero</text>
+    </g>
+    </g>
+    <g transform="translate(960 196)">
+    <g id="heroTwo">
+      <ellipse cx="120" cy="410" rx="158" ry="28" fill="#000" opacity=".32"/>
+      <circle cx="120" cy="178" r="145" fill="url(#heroGlow)"/>
+      <path d="M18 392 Q18 266 120 242 Q222 266 222 392Z" fill="url(#heroCloth)"/>
+      <path d="M48 392 Q74 282 120 262 Q166 282 192 392Z" fill="#2d1d10"/>
+      <path d="M52 156 Q52 74 120 58 Q188 74 188 156 L174 216 Q154 256 120 262 Q86 256 66 216Z" fill="#4f3020"/>
+      <path d="M42 148 Q46 58 120 42 Q194 58 198 148 Q172 108 120 104 Q68 108 42 148Z" fill="#17100c"/>
+      <path d="M42 142 Q64 94 120 84 Q176 94 198 142 L182 166 Q120 146 58 166Z" fill="#1eb53a"/>
+      <path d="M58 132 Q120 94 182 132" fill="none" stroke="#f4d03f" stroke-width="9" stroke-linecap="round"/>
+      <circle cx="88" cy="174" r="7" fill="#17100c"/><circle cx="152" cy="174" r="7" fill="#17100c"/>
+      <path d="M92 218 Q120 238 148 218" fill="none" stroke="#2a170f" stroke-width="7" stroke-linecap="round"/>
+      <path d="M76 244 Q120 294 164 244 Q156 302 120 318 Q84 302 76 244Z" fill="#17100c"/>
+      <path d="M76 244 Q92 266 120 272 Q148 266 164 244" fill="none" stroke="#d9ba74" stroke-width="5"/>
+      <text x="120" y="442" class="heroName">SENGBEH PIEH</text><text x="120" y="466" class="heroRole">Sierra Leone hero</text>
+    </g>
+    </g>
+  </svg>
+  <div class="flag"></div>
+  <div class="tcard">
+    <h1>DI <span>KONTRI</span></h1>
+    <p>A Sierra Leone story in 3D · walk, ride, drive, build and make your name</p>
+    <div id="prog"><i></i></div>
+    <div id="step">Getting the country ready…</div>
+    <div id="startupActions">
+      <button id="play" disabled>Loading…</button>
+      <button id="loadGame" disabled>Load game</button>
+      <button id="storyMode">Story mode</button>
+      <button id="liveMode">Play live</button>
+      <button id="register">Create avatar</button>
+      <button id="startupSettings">Game settings</button>
+    </div>
+    <small>Freetown's main roads, neighbourhoods and landmarks sit in their real places and the city is drawn at about a third of its real size; the rest of the country is scaled down around it. Small streets and houses are generated.</small>
+  </div>
+</div>
+
+<canvas id="game"></canvas>
+
+<style>
+#hud{position:fixed;inset:0;pointer-events:none;z-index:10;display:none}
+#hud.on{display:block}
+.pill{background:var(--hud);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.12);border-radius:6px;padding:8px 12px;color:#fff;box-shadow:0 8px 28px rgba(0,0,0,.24)}
+#tr{position:absolute;right:calc(10px + env(safe-area-inset-right));top:calc(10px + env(safe-area-inset-top));display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:auto}
+#money{font-weight:800;font-size:22px;line-height:1;color:#e8f5eb;text-shadow:0 1px 3px #000;background:none;box-shadow:none;backdrop-filter:none;padding:0}
+#clock{font-weight:700;font-size:15px;text-shadow:0 1px 3px #000;margin-top:-4px}
+#menu{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+#menu button{background:var(--hud);border:1px solid rgba(255,255,255,.12);border-radius:5px;min-width:42px;min-height:42px;padding:4px 10px;display:flex;align-items:center;gap:6px;font-weight:700;font-size:13px}
+#menu button:hover{background:rgba(24,43,34,.9)}
+#menu svg{width:20px;height:20px;flex:none}
+#area{position:absolute;right:calc(14px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));text-align:right;max-width:min(60vw,420px)}
+#area b{display:block;font-size:24px;font-weight:800;line-height:1.1;text-shadow:0 2px 8px #000;color:#fff;letter-spacing:-.025em}
+#area span{display:block;font-size:13px;font-weight:700;color:#c5d1c9;text-shadow:0 1px 3px #000}
+#area.flash b{animation:pop .7s ease-out}@keyframes pop{0%{transform:translateY(8px);opacity:0}100%{transform:none;opacity:1}}
+#radar{position:absolute;left:calc(12px + env(safe-area-inset-left));bottom:calc(12px + env(safe-area-inset-bottom));width:190px;height:132px;border-radius:5px;border:1px solid rgba(255,255,255,.18);box-shadow:0 8px 28px rgba(0,0,0,.4);background:#173a2e}
+#job{position:absolute;left:50%;transform:translateX(-50%);top:calc(10px + env(safe-area-inset-top));display:none;text-align:center;border-left:3px solid var(--y);max-width:min(92vw,480px)}
+#job.on{display:block}#job b{font-size:15px}#job div{font-size:13px;color:#ffe9a0}
+#story{position:absolute;left:calc(12px + env(safe-area-inset-left));top:calc(72px + env(safe-area-inset-top));display:none;width:min(340px,calc(100vw - 24px));border-left:3px solid var(--y)}
+#story.on{display:block}#story b{display:block;font-size:13px;color:#f2da82;text-transform:uppercase;letter-spacing:.08em}#story span{display:block;font-size:14px;margin-top:3px}
+#autopilot{position:absolute;left:calc(12px + env(safe-area-inset-left));top:calc(132px + env(safe-area-inset-top));display:none;width:min(300px,calc(100vw - 24px));border-left:3px solid var(--b)}
+#autopilot.on{display:block}#autopilot b{display:block;font-size:12px;color:#93d9f2;text-transform:uppercase;letter-spacing:.08em}#autopilot span{display:block;font-size:14px;margin-top:3px}#cancelAuto{margin-top:8px;min-height:32px;padding:4px 10px;border-radius:4px;background:#26352e;color:#fff;font-weight:700}
+#speed{position:absolute;left:calc(232px + env(safe-area-inset-left));bottom:calc(14px + env(safe-area-inset-bottom));display:none;text-shadow:0 2px 0 #000}
+#speed.on{display:block}#speed b{font-size:38px;line-height:.9;font-weight:800}#speed span{display:block;font-size:13px;font-weight:700;color:#d5e9db}
+#prompt{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(90px + env(safe-area-inset-bottom));display:none;font-weight:700}
+#prompt.on{display:block}
+#toast{position:absolute;left:50%;top:24%;transform:translate(-50%,-50%) scale(.96);opacity:0;transition:.25s;text-align:center;font-weight:750;font-size:16px;padding:10px 18px;max-width:88vw;border-left:3px solid var(--g)}
+#toast.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+#fps{position:absolute;left:12px;top:calc(10px + env(safe-area-inset-top));font-size:12px;display:none}
+.bub{position:absolute;left:0;top:0;transform:translate(-50%,-100%);background:#fffdf6;color:#0e1d16;border-radius:14px;padding:4px 10px;font-size:14px;font-weight:600;width:max-content;max-width:min(72vw,440px);text-align:center;box-shadow:0 4px 12px rgba(0,0,0,.25);display:none}
+.bub::after{content:"";position:absolute;left:50%;bottom:-7px;margin-left:-7px;border:7px solid transparent;border-bottom:0;border-top-color:#fffdf6}
+.bub i{font-style:normal;color:#127a26;font-weight:800;margin-right:4px}
+#stickZone{position:absolute;left:0;bottom:0;width:46%;height:60%;pointer-events:auto;display:none}
+#dpad{position:absolute;display:none;width:150px;height:150px;pointer-events:none}
+#dpad button{position:absolute;width:52px;height:52px;border-radius:8px;background:var(--hud);border:2px solid rgba(255,255,255,.6);font-size:22px;font-weight:900;pointer-events:auto;touch-action:none}
+#dUp{left:49px;top:0}#dDown{left:49px;bottom:0}#dLeft{left:0;top:49px}#dRight{right:0;top:49px}
+#stickBase{position:absolute;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;background:rgba(255,255,255,.14);border:3px solid rgba(255,255,255,.5);display:none}
+#stickKnob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:rgba(255,255,255,.85)}
+#btns{position:absolute;right:calc(12px + env(safe-area-inset-right));bottom:calc(76px + env(safe-area-inset-bottom));display:none;pointer-events:auto;width:210px;height:190px}
+#btns button{position:absolute;border-radius:50%;background:var(--hud);border:3px solid rgba(255,255,255,.6);font-weight:800;font-size:13px;touch-action:none}
+#btns button{pointer-events:auto}
+#bAuto,#bMap,#bRides,#bRadio{width:52px;height:52px;font-size:11px!important}
+#bAct{right:0;bottom:0;width:84px;height:84px;background:var(--g)!important;color:#07100c!important;font-size:13px!important}
+#bRun{right:94px;bottom:4px;width:64px;height:64px}
+#bBrake{right:6px;bottom:94px;width:64px;height:64px}
+#bHorn{right:96px;bottom:84px;width:58px;height:58px}
+#keys{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom));font-size:12px;color:#e7f2ea;opacity:.85}
+body.touch #stickZone,body.touch #btns{display:block}
+body.touch #dpad{display:block}
+body.touch #btns{inset:0;width:100%;height:100%;pointer-events:none}
+body.touch #btns button{right:auto!important;bottom:auto!important}
+body.touch #keys{display:none}
+body.touch #radar{left:auto;right:calc(12px + env(safe-area-inset-right));top:calc(112px + env(safe-area-inset-top));bottom:auto;width:132px;height:110px}
+body.touch #area{right:auto;left:calc(14px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));bottom:auto;text-align:left}
+body.touch #area b{font-size:20px}body.touch #area span{font-size:13px}
+body.touch #speed{left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom))}
+body.touch #prompt{bottom:calc(280px + env(safe-area-inset-bottom))}
+body.touch #job{top:calc(70px + env(safe-area-inset-top))}
+#needs{position:absolute;right:calc(14px + env(safe-area-inset-right));top:calc(122px + env(safe-area-inset-top));display:none;gap:6px;flex-direction:column;align-items:flex-end}
+#needs.on{display:flex}
+#needs div{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:800;color:#e7f2ea;text-shadow:0 1px 2px #000}
+#needs u{width:78px;height:7px;border-radius:4px;background:rgba(0,0,0,.55);overflow:hidden;display:block}
+#needs i{display:block;height:100%;background:var(--g);border-radius:4px}
+#needs .low i{background:#e74c3c}#needs .low{color:#ffb4a8}
+#wanted{position:absolute;right:calc(14px + env(safe-area-inset-right));top:calc(160px + env(safe-area-inset-top));display:none;font-size:22px;letter-spacing:2px;color:#fff;text-shadow:0 2px 0 #000,0 0 8px #000}
+#wanted.on{display:block;animation:flash 1s steps(2) infinite}@keyframes flash{50%{color:#ffd23f}}
+#toast[data-kind=warn]{border-left-color:#e74c3c}#toast[data-kind=good]{border-left-color:var(--y)}
+#dlg{position:absolute;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(560px,94vw);display:none;pointer-events:auto;padding:14px 16px 12px;border-left:3px solid var(--g);z-index:5}
+#dlg.on{display:block}
+#dlg .who b{font-size:18px}#dlg .who span{margin-left:8px;font-size:13px;font-weight:700;color:var(--y)}
+#dlg p{margin:6px 0 10px;font-size:17px;line-height:1.35;min-height:1.4em}
+#dlg .ch{display:flex;flex-wrap:wrap;gap:6px}
+#dlgCommandRow{display:flex;gap:6px;margin-top:8px}#dlgCommand{flex:1;min-height:40px;padding:6px 10px;border:1px solid var(--line);border-radius:5px;background:#17231d;color:#edf4ef;font:14px Inter,"Segoe UI",Arial,sans-serif}#dlgCommandSend,#dlgCommandStop{min-height:40px;padding:5px 12px;border-radius:5px;color:#fff;font-weight:750}#dlgCommandSend{background:var(--b)}#dlgCommandStop{background:#b94a3d}
+#dlg .ch .btn{font-size:14px;padding:8px 12px;min-height:40px}
+#dlg kbd{display:inline-block;min-width:18px;margin-right:6px;padding:0 4px;border-radius:4px;background:rgba(255,255,255,.18);font:800 12px/18px inherit}
+body.touch #dlg kbd{display:none}
+body.touch #dlg{bottom:calc(200px + env(safe-area-inset-bottom))}
+body.touch #needs{top:calc(230px + env(safe-area-inset-top))}
+body.touch #wanted{top:calc(276px + env(safe-area-inset-top))}
+@media (max-width:600px){#menu button span{display:none}}
+@media (max-width:900px),(max-height:520px){#radar{width:150px;height:108px}#speed{left:calc(172px + env(safe-area-inset-left))}#area b{font-size:20px}#area span{font-size:13px}#keys{display:none}#money{font-size:20px}}
+</style>
+<div id="hud">
+  <div id="tr">
+    <div id="money" class="pill">NLe 0</div>
+    <div id="clock">09:00</div>
+    <div id="menu">
+      <button data-open="mapOv" aria-label="Map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Zm0 0v14m6-12v14"/></svg><span>Map</span></button>
+      <button data-open="jobsOv" aria-label="Jobs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg><span>Jobs</span></button>
+      <button data-open="studioOv" aria-label="Character studio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="7" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/></svg><span>Studio</span></button>
+      <button data-open="propertyOv" aria-label="Land and construction"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M5 21V8l7-4 7 4v13M9 21v-7h6v7"/></svg><span>Property</span></button>
+      <button data-open="wealthOv" aria-label="Wealth rankings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 20h18M5 20V9l7-4 7 4v11M8 12h8M8 16h8"/></svg><span>Wealth</span></button>
+      <button data-open="transportOv" aria-label="Taxi, poda-poda and bus rides"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 17h14l-1-9H6l-1 9Zm2 0v3m10-3v3M7 12h10M8 8l1-3h6l1 3"/></svg><span>Rides</span></button>
+      <button id="menuAuto" aria-label="Autopilot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="m12 7 4 5-4 5m-4-5h8"/></svg><span>Autopilot</span></button>
+      <button id="voiceBtn" aria-label="Microphone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8"/></svg><span>Mic</span></button>
+      <button data-open="setOv" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2Z"/></svg><span>Settings</span></button>
+    </div>
+  </div>
+  <div id="job" class="pill"><b></b><div></div></div>
+  <div id="story" class="pill"><b>Story mode</b><span></span></div>
+  <div id="autopilot" class="pill"><b>Autopilot</b><span></span><button id="cancelAuto">Cancel</button></div>
+  <canvas id="radar" width="420" height="300"></canvas>
+  <div id="area"><b>Freetown</b><span>Western Area</span></div>
+  <div id="speed"><b>0</b><span>km/h · Okada</span></div>
+  <div id="prompt" class="pill"></div>
+  <div id="toast" class="pill"></div>
+  <div id="fps" class="pill"></div>
+  <div id="keys" class="pill">WASD move · Shift run/boost · Space brake/jump · E talk/buy/enter/ride · F vehicle · H horn · R radio · M map · J jobs · C studio</div>
+  <div id="needs"><div id="nFood">FOOD <u><i></i></u></div><div id="nEnergy">ENERGY <u><i></i></u></div></div>
+  <div id="wanted" aria-label="Wanted level"></div>
+  <div id="dlg" class="pill" role="dialog" aria-live="polite"><div class="who"><b></b><span></span></div><p></p><div class="ch"></div><div id="dlgCommandRow"><input id="dlgCommand" maxlength="80" placeholder="Tell the character where to go…"><button id="dlgCommandSend">Send</button><button id="dlgCommandStop">Stop autopilot</button></div></div>
+  <div id="bubs"></div>
+  <div id="stickZone"><div id="stickBase"><div id="stickKnob"></div></div></div>
+  <div id="dpad"><button id="dUp" aria-label="Up">↑</button><button id="dDown" aria-label="Down">↓</button><button id="dLeft" aria-label="Left">←</button><button id="dRight" aria-label="Right">→</button></div>
+  <div id="btns"><button id="bBrake">Brake</button><button id="bHorn">Horn</button><button id="bRun">Run</button><button id="bAct">Ride</button><button id="bAuto">Auto</button><button id="bMap">Map</button><button id="bRides">Rides</button><button id="bRadio">Radio</button></div>
+</div>
+
+<style>
+.ov{position:fixed;inset:0;z-index:30;display:none;place-items:center;background:rgba(2,7,5,.72);padding:calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom));backdrop-filter:blur(8px)}
+.ov.on{display:grid}
+.panel{background:var(--card);color:var(--cink);border-radius:8px;width:min(860px,100%);max-height:100%;overflow:auto;box-shadow:0 28px 90px rgba(0,0,0,.62);border:1px solid var(--line);border-top:3px solid var(--g);user-select:text;-webkit-user-select:text;touch-action:pan-y}
+.ph{display:flex;align-items:center;gap:10px;padding:16px 18px 6px;position:sticky;top:0;background:var(--card);z-index:2}
+.ph h2{margin:0;font-size:26px;line-height:1.05;font-weight:800;flex:1;letter-spacing:-.02em}
+.x{width:40px;height:40px;border-radius:5px;background:var(--soft);font-size:22px;font-weight:700;color:var(--cink)}
+.pb{padding:6px 18px 20px}
+.muted{color:#8fa097;font-size:13px}
+.btn{min-height:44px;padding:6px 16px;border-radius:5px;background:var(--soft);color:var(--cink);font-weight:700;border:1px solid var(--line)}
+.btn.go{background:var(--g);color:#fff;border-color:var(--g)}
+.btn.warn{background:#c0392b;color:#fff;border-color:#c0392b}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{min-height:40px;padding:4px 12px;border-radius:5px;background:var(--soft);border:1px solid var(--line);color:var(--cink);font-weight:600;font-size:14px}
+.seg button.on{background:var(--b);border-color:var(--b);color:#fff}
+.fld{margin-bottom:12px}
+.fld>label,.fld>span{display:block;font-weight:700;font-size:14px;margin-bottom:4px}
+.fld input[type=text],.fld textarea{width:100%;font:15px Inter,"Segoe UI",Arial,sans-serif;padding:8px 10px;border-radius:5px;border:1px solid var(--line);background:var(--soft);color:var(--cink)}
+.fld textarea{min-height:84px;resize:vertical}
+input[type=color]{width:54px;height:40px;border:2px solid var(--line);border-radius:10px;background:var(--soft);padding:2px}
+input[type=range]{width:100%;accent-color:var(--g);height:32px}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.row2{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 14px}
+</style>
+
+<div class="ov" id="mapOv"><div class="panel">
+  <div class="ph"><h2>Map of Salone</h2><button class="x" data-close aria-label="Close">×</button></div>
+  <div class="pb">
+    <style>
+      #mapWrap{position:relative;width:100%;max-width:720px;margin:0 auto;aspect-ratio:1;border-radius:6px;overflow:hidden;background:#173a2e;touch-action:none;border:1px solid var(--line)}
+      #mapBig{position:absolute;inset:0;width:100%;height:100%;transition:transform .18s ease}
+      #mapLabels{position:absolute;inset:0;transition:transform .18s ease}
+      .mc{position:absolute;transform:translate(-50%,-50%);padding:1px 7px;border-radius:9px;background:rgba(255,255,255,.93);color:#0e1d16;font-size:12px;font-weight:700;white-space:nowrap;min-height:24px;border:2px solid transparent}
+      .mc.lm{background:rgba(255,236,170,.96)}.mc.hood{background:rgba(220,240,255,.92);font-size:11px}.mc.access{background:rgba(207,255,220,.96);border-color:#20a64b;font-size:10px}.mc.access.resid{background:#d8ffe2;border-color:#127a26;font-weight:800}.mc.access.hotel{background:#fff1b8;border-color:#b8860b;font-weight:800}
+      .mc.sel{border-color:var(--b);background:#fff}
+      #mapTools{display:flex;gap:8px;justify-content:center;margin:10px 0}
+      #travel{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}
+      #travel b{font-size:18px}
+    </style>
+    <div id="mapTools"><div class="seg" id="mapZoom"><button data-v="country" class="on">Whole country</button><button data-v="freetown">Freetown</button></div><button class="btn" id="mapZoomOut" aria-label="Zoom out">−</button><button class="btn" id="mapZoomIn" aria-label="Zoom in">+</button></div>
+    <div id="mapWrap"><canvas id="mapBig" width="1024" height="1024"></canvas><div id="mapLabels"></div></div>
+    <div id="travel"><span class="muted">Tap a place to fast-travel there, or drive the whole way.</span></div>
+  </div>
+</div></div>
+
+<div class="ov" id="registerOv"><div class="panel">
+  <div class="ph"><h2>Create your player</h2><button class="x" data-close aria-label="Close">×</button></div>
+  <div class="pb">
+    <style>
+      .registerGrid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(220px,.75fr);gap:16px}
+      #regVideo,#regPhoto{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:6px;background:#07100c;border:1px solid var(--line)}
+      #regPhoto{display:none}
+      .regActions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+      @media(max-width:620px){.registerGrid{grid-template-columns:1fr}}
+    </style>
+    <p class="muted">Take a clear front-facing photo. The game will read your skin and clothing colours and create a photo-based player avatar.</p>
+    <div class="registerGrid">
+      <div><video id="regVideo" autoplay muted playsinline></video><img id="regPhoto" alt="Captured player photo"><canvas id="regCanvas" width="640" height="480" hidden></canvas>
+        <div class="regActions"><button class="btn" id="regCamera">Open camera</button><button class="btn go" id="regCapture" disabled>Snap photo</button><button class="btn" id="regRetake" disabled>Retake</button></div>
+      </div>
+      <div>
+        <div class="fld"><label for="regName">Player name</label><input type="text" id="regName" maxlength="28" value="You"></div>
+        <p class="muted" id="regStatus">Camera access stays on this device. No photo is uploaded.</p>
+        <button class="btn go" id="regSave" disabled>Use this avatar</button>
+      </div>
+    </div>
+  </div>
+</div></div>
+
+<div class="ov" id="wealthOv"><div class="panel">
+  <div class="ph"><h2>Salone wealth rankings</h2><button class="x" data-close aria-label="Close">×</button></div>
+  <div class="pb">
+    <p class="muted">Live estimates from players and townspeople currently in the game. Wealth changes as people earn, spend and trade.</p>
+    <div id="wealthPlayer" class="job"></div>
+    <div id="wealthList"></div>
+  </div>
+</div></div>
+
+<div class="ov" id="transportOv"><div class="panel">
+  <div class="ph"><h2>Book a ride</h2><button class="x" data-close aria-label="Close">×</button></div>
+  <div class="pb">
+    <p class="muted">Choose a ride and destination. Taxi and poda-poda rides take you directly; Waka Fine buses follow the visible stop route.</p>
+    <div class="fld"><span>Ride type</span><div class="seg" id="transportModes"><button data-mode="taxi" class="on">Taxi</button><button data-mode="poda">Poda-poda</button><button data-mode="bus">Waka Fine bus</button></div></div>
+    <div class="fld"><span>Destination</span><div id="transportDestinations" class="seg"></div></div>
+    <div id="transportFare" class="muted"></div>
+    <div class="acts"><button class="btn go" id="transportBook">Book ride</button><button class="btn" id="transportCancel" disabled>Cancel ride</button></div>
+  </div>
+</div></div>
+
+<div class="ov" id="propertyOv"><div class="panel">
+  <div class="ph"><h2>Land & construction</h2><button class="x" data-close aria-label="Close">×</button></div>
+  <div class="pb">
+    <p class="muted" id="propertySummary">Purchase a plot, then choose a structure to build. Your buildings appear in the world and can be entered.</p>
+    <h3>Available plots</h3><div id="propertyList"></div>
+    <h3>Structures</h3><div id="buildList"></div>
+  </div>
+</div></div>
+
+<div class="ov" id="jobsOv"><div class="panel">
+  <div class="ph"><h2>Jobs board</h2><button class="x" data-close aria-label="Close">×</button></div>
+  <div class="pb">
+    <style>
+      .job{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:6px;margin-bottom:10px;background:rgba(255,255,255,.018)}
+      .job h3{margin:0;font-size:18px;line-height:1.2}.job p{margin:0;font-size:14px}
+      .job .pay{font-weight:800;font-size:18px;color:light-dark(#127a26,#5fd67a);white-space:nowrap;text-align:right}
+      .job .btn{grid-column:1/-1;justify-self:start}
+    </style>
+    <p class="muted" id="jobsFrom"></p><div id="jobList"></div><p class="muted" id="jobsDone"></p>
+  </div>
+</div></div>
+
+<div class="ov" id="studioOv"><div class="panel">
+  <div class="ph"><h2>Character studio</h2><button class="x" data-close aria-label="Close">×</button></div>
+  <div class="pb">
+    <style>
+      .tabs{display:flex;gap:6px;margin-bottom:12px}
+      .tabs button{flex:1;min-height:44px;border-radius:5px;background:var(--soft);border:1px solid var(--line);font-weight:800;color:var(--cink)}
+      .tabs button.on{background:var(--g);border-color:var(--g);color:#fff}
+      .stu{display:grid;grid-template-columns:240px minmax(0,1fr);gap:16px;align-items:start}
+      #prev{width:240px;height:320px;border-radius:6px;background:radial-gradient(circle at 50% 28%,#5f776a,#1a2a22 72%,#0b120e);display:block;touch-action:none;border:1px solid var(--line)}
+      .tpls{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+      .tpls button{min-height:40px;padding:4px 12px;border-radius:5px;background:var(--soft);border:1px solid var(--line);font-weight:700;color:var(--cink);font-size:14px}
+      .tpls button.on{border-color:var(--b);background:light-dark(#e3f0fb,#13324b)}
+      .sw{display:flex;gap:6px;flex-wrap:wrap}
+      .sw button{width:36px;height:36px;border-radius:50%;border:3px solid transparent}
+      .sw button.on{border-color:var(--b);box-shadow:0 0 0 2px var(--card) inset}
+      @media(max-width:620px){.stu{grid-template-columns:1fr}#prev{width:100%;height:240px}}
+    </style>
+    <div class="tabs"><button data-tab="you" class="on">Your look</button><button data-tab="npc">Townspeople</button></div>
+    <div class="stu">
+      <div><canvas id="prev" width="480" height="640"></canvas><p class="muted" id="prevNote">Drag to turn. Changes save on this device.</p></div>
+      <div>
+        <div id="npcHead" style="display:none">
+          <div class="tpls" id="tpls"></div>
+          <div class="fld"><span>How many people on the streets</span><input type="range" id="dens" min="0" max="1.6" step=".05"></div>
+          <label class="fld" style="display:flex;gap:8px;align-items:center;font-weight:700;font-size:14px"><input type="checkbox" id="vary" style="width:22px;height:22px;accent-color:var(--g)"> Give each person their own face, skin tone and colours</label>
+        </div>
+        <div id="form"></div>
+        <div class="acts" id="npcActs" style="display:none"><button class="btn" id="tAdd">Add new</button><button class="btn" id="tDup">Duplicate</button><button class="btn" id="tRnd">Randomise</button><button class="btn warn" id="tDel">Delete</button><button class="btn go" id="tApply">Fill streets with these</button></div>
+      </div>
+    </div>
+  </div>
+</div></div>
+
+<div class="ov" id="setOv"><div class="panel">
+  <div class="ph"><h2>Settings</h2><button class="x" data-close aria-label="Close">×</button></div>
+  <div class="pb">
+    <div class="fld"><span>Graphics</span><div class="seg" id="sQ"><button data-v="low">Low (phones)</button><button data-v="std">Standard</button><button data-v="high">High</button></div><p class="muted">Low turns off shadows and glow, trims trees and grass and draws less far. High adds longer views, more people and more traffic.</p></div>
+    <div class="fld"><span>Time of day</span><div class="seg" id="sT"><button data-v="auto">Day and night cycle</button><button data-v="day">Always day</button><button data-v="night">Always night</button></div></div>
+    <div class="fld"><span>Sound</span><div class="seg" id="sS"><button data-v="on">On</button><button data-v="off">Off</button></div></div>
+    <div class="fld"><span>Play live</span><div class="seg" id="sLive"><button data-v="on">On</button><button data-v="off">Off</button></div><p class="muted">Share your position with other players through the multiplayer relay.</p></div>
+    <div class="fld"><span>Microphone voice chat</span><div class="seg" id="sVoiceChat"><button data-v="on">On</button><button data-v="off">Off</button></div><p class="muted">Use the microphone button to talk directly with live players. Voice stays peer-to-peer.</p></div>
+    <div class="fld"><span>Autosave</span><div class="seg" id="sA"><button data-v="on">On</button><button data-v="off">Off</button></div><p class="muted">Automatically saves money, progress, avatar, properties and settings every 30 seconds.</p></div>
+    <div class="row2"><div class="fld"><label for="vol">Volume</label><input type="range" id="vol" min="0" max="1" step=".05"></div><div class="fld"><label for="mvol">Music and radio</label><input type="range" id="mvol" min="0" max="1" step=".05"></div></div>
+    <div class="fld"><span>Spoken dialogue</span><div class="seg" id="sV"><button data-v="on">On</button><button data-v="off">Off</button></div><p class="muted">Townspeople read their lines aloud with your browser's text-to-speech voice when you talk to them, and on the Krio Talk radio station.</p></div>
+    <div class="fld"><span>Frame counter</span><div class="seg" id="sF"><button data-v="off">Hidden</button><button data-v="on">Shown</button></div></div>
+    <div class="fld"><span>Controls</span><p class="muted" style="margin:0">Keyboard: WASD or arrows to walk or drive, Shift to run or boost, Space to jump or brake, E to talk, buy food, go in a door or ride (whatever is nearest), F to get on or off a vehicle, 1–6 to answer in a conversation, H horn, R car radio (press again for the next station), M map, J jobs, C studio, Esc closes panels or leaves a building. Drag the screen to look around; scroll to zoom.<br>Touch: left thumb anywhere on the left half to move or steer, drag the right half to look, buttons on the right.</p></div>
+    <div class="acts"><button class="btn warn" id="reset">Reset money and progress</button><button class="btn" id="customizeControls">Customize controls</button><button class="btn" id="exitMenu">Exit to start screen</button></div>
+  </div>
+</div></div>
+
+<div class="ov" id="controlOv"><div class="panel">
+  <div class="ph"><h2>Customize controls</h2><button class="x" data-close aria-label="Close">×</button></div>
+  <div class="pb">
+    <style>
+      #touchControlFields,#keyControlFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
+      .controlRow{padding:10px;border:1px solid var(--line);border-radius:6px;background:rgba(255,255,255,.02)}
+      .controlRow b{display:block;margin-bottom:6px}.controlRow label{display:flex;align-items:center;gap:8px;font-size:12px;margin-top:5px}.controlRow input[type=range]{flex:1}.controlRow select{width:100%;min-height:38px;border:1px solid var(--line);border-radius:5px;background:var(--soft);color:var(--cink)}
+    </style>
+    <p class="muted" id="controlDevice">The layout adapts to your device.</p>
+    <div id="touchControlFields"></div>
+    <div id="keyControlFields"></div>
+    <div class="acts"><button class="btn" id="controlAuto">Auto layout</button><button class="btn go" id="controlSave">Save controls</button></div>
+  </div>
+</div></div>
+
+<script type="module" src="js/main.js?v=19" onerror="document.getElementById('step').textContent = location.protocol === 'file:' ? 'Open this folder with a local server (in VS Code: right-click index.html, then Open with Live Server). Browsers block game files opened straight from disk.' : 'Could not load the 3D engine from the vendor folder. Check that the vendor folder sits next to index.html, then reload.'; document.getElementById('play').textContent = 'Not loaded';"></script>
+</body>
+</html>
