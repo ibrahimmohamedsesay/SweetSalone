@@ -19,9 +19,17 @@ export class Sound {
     this.waves = loop(this.buf.pink, 'lowpass', 500, .7);
     this.forest = loop(this.buf.white, 'highpass', 3000, .5);
     // crickets
-    const co = ac.createOscillator(); co.frequency.value = 4300; const cg = ac.createGain(); cg.gain.value = 0; const lfo = ac.createOscillator(); lfo.type = 'square'; lfo.frequency.value = 26; const lg = ac.createGain(); lg.gain.value = .5; const amp = ac.createGain(); amp.gain.value = .5; lfo.connect(lg).connect(amp.gain); co.connect(amp).connect(cg).connect(this.master); co.start(); lfo.start(); this.crickets = { g: cg };
+    const co = ac.createOscillator(); co.type = 'sine'; co.frequency.value = 3900; const cg = ac.createGain(); cg.gain.value = 0; const lfo = ac.createOscillator(); lfo.type = 'sine'; lfo.frequency.value = 17; const lg = ac.createGain(); lg.gain.value = .5; const amp = ac.createGain(); amp.gain.value = .5; lfo.connect(lg).connect(amp.gain); co.connect(amp).connect(cg).connect(this.master); co.start(); lfo.start(); this.crickets = { g: cg };
     // market chatter: formant-filtered noise voices
-    this.chat = []; for (let i = 0; i < 4; i++) { const v = loop(this.buf.pink, 'bandpass', 600 + i * 300, 6); const panner = ac.createStereoPanner(); v.g.disconnect(); v.g.connect(panner).connect(this.master); panner.pan.value = (i - 1.5) / 2; this.chat.push(v); }
+    // a murmur of voices (market, street): glottal-like tone through two moving formants, switched on and off in syllables.
+    this.chat = []; { const w = (() => { const N = 40, re = new Float32Array(N), im = new Float32Array(N); for (let k = 1; k < N; k++) im[k] = 1 / k ** 1.5; return ac.createPeriodicWave(re, im); })();
+      for (let i = 0; i < 5; i++) {
+        const o = ac.createOscillator(); o.setPeriodicWave(w); o.frequency.value = i < 3 ? 105 + i * 18 : 200 + i * 12;
+        const f1 = ac.createBiquadFilter(), f2 = ac.createBiquadFilter(); f1.type = f2.type = 'bandpass'; f1.Q.value = 6; f2.Q.value = 8; f1.frequency.value = 500; f2.frequency.value = 1500;
+        const am = ac.createGain(); am.gain.value = 0; const g = ac.createGain(); g.gain.value = 0; const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2600; const panner = ac.createStereoPanner(); panner.pan.value = (i - 2) / 2.5;
+        const mix = ac.createGain(); mix.gain.value = 1; o.connect(f1).connect(mix); o.connect(f2).connect(mix); mix.connect(am).connect(lp).connect(g).connect(panner).connect(this.master); o.start();
+        this.chat.push({ o, f1, f2, am, g, next: 0, base: o.frequency.value });
+      } }
     // engine
     const eo = ac.createOscillator(); eo.type = 'sawtooth'; const eo2 = ac.createOscillator(); eo2.type = 'square'; const ef = ac.createBiquadFilter(); ef.type = 'lowpass'; ef.frequency.value = 900; const eg = ac.createGain(); eg.gain.value = 0;
     const am = ac.createOscillator(); am.frequency.value = 30; const amg = ac.createGain(); amg.gain.value = .3; const ea = ac.createGain(); ea.gain.value = .7; am.connect(amg).connect(ea.gain);
@@ -45,7 +53,18 @@ export class Sound {
     const wavePhase = (Math.sin(t * .75) * .5 + .5) ** 2; this.set(this.waves.g, env.coast * (.05 + wavePhase * .32), .25); this.waves.f.frequency.setTargetAtTime(300 + wavePhase * 900, t, .3);
     this.set(this.forest.g, env.forest * day * .012);
     this.set(this.crickets.g, env.night * (1 - env.city * .7) * .025, 1);
-    for (const [i, v] of this.chat.entries()) { this.set(v.g, env.market * .055, .3); if (Math.random() < dt * 4) v.f.frequency.setTargetAtTime(300 + Math.random() * 1800 + i * 100, t, .05); }
+    for (const v of this.chat) {
+      this.set(v.g, env.market * .12, .5);
+      if (env.market < .03) continue;
+      if (v.next < t) v.next = t + Math.random() * .3;
+      while (v.next < t + .3) {                       // one syllable: a vowel glide, a burst of loudness, sometimes a pause between phrases
+        const vw = [[730, 1090], [530, 1840], [300, 2200], [520, 900], [330, 950], [660, 1720]][Math.floor(Math.random() * 6)], len = .12 + Math.random() * .1, s0 = v.next;
+        v.f1.frequency.linearRampToValueAtTime(vw[0] * (v.base > 150 ? 1.12 : 1), s0 + .05); v.f2.frequency.linearRampToValueAtTime(vw[1] * (v.base > 150 ? 1.14 : 1), s0 + .05);
+        v.o.frequency.linearRampToValueAtTime(v.base * (.9 + Math.random() * .25), s0 + len * .5);
+        v.am.gain.setValueAtTime(.0001, s0); v.am.gain.linearRampToValueAtTime(.5 + Math.random() * .4, s0 + len * .3); v.am.gain.linearRampToValueAtTime(.0001, s0 + len);
+        v.next += len + (Math.random() < .18 ? .25 + Math.random() * .7 : .015);
+      }
+    }
     // engine
     const e = this.engine; if (env.vtype) {
       const base = { okada: 62, keke: 52, taxi: 38, poda: 32, jeep: 34, lorry: 24 }[env.vtype] || 40, sp = Math.abs(env.speed), gear = env.vtype === 'okada' || env.vtype === 'keke' ? 1 : 1 + Math.floor(sp / 9), rpm = base + (sp - (gear - 1) * 9) * (env.vtype === 'okada' ? 9 : 5) + env.throttle * 15;

@@ -105,7 +105,7 @@ export class ConversationManager {
         pitch: Math.max(.5, Math.min(1.6, (npc.appearance?.voicePitch || 130) / 130)),
         rate: npc.appearance?.voiceRate || .95,
         volume: (npc.appearance?.voiceVolume || .7) * near,
-        voiceIndex: npc.appearance?.voiceIndex,
+        voiceIndex: npc.appearance?.voiceIndex, vp: npc.appearance?.vp, gender: npc.appearance?.gender, ambient: true,
       });
     } else if (this.world.sound) this.world.sound.oneShot('talk', (0.5 + Math.random() * .2) * near, this._pan(npc));
     const p = this.world.player;

@@ -58,6 +58,7 @@ export function generateAppearance(occ, rng) {
   };
 }
 
+import { profileFor } from './voices.js';
 export function assignVoiceProfile(app, id) {
   let hash = 2166136261;
   for (let i = 0; i < id.length; i++) { hash ^= id.charCodeAt(i); hash = Math.imul(hash, 16777619); }
@@ -67,6 +68,8 @@ export function assignVoiceProfile(app, id) {
   app.voiceRate = .82 + (hash % 23) * .012;
   app.voiceVolume = .72 + (hash % 11) * .022;
   app.voiceSeed = hash;
+  const vp = profileFor(app.gender, hash);
+  app.vp = vp.id; app.voicePitch = vp.f0 * (.97 + (hash % 7) * .01); app.voiceRate = vp.rate * (.97 + (hash % 5) * .015);
   return app;
 }
 

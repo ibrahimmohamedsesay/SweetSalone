@@ -57,6 +57,7 @@ export class InteractionManager {
       return { text: `Enter ${b.title || 'the ' + b.kind}`, action: 'enter', short: 'Enter' };
     }
     if (target.kind === 'stall') return { text: `Buy food (${formatSLL(this._stallPrice(target.stall))})`, action: 'buy_food', short: 'Buy' };
+    if (target.kind === 'spot') return { text: target.spot.label, action: 'spot', short: target.spot.short || 'Use' };
     if (target.kind === 'exit') return { text: 'Go back outside', action: 'exit', short: 'Leave' };
     if (target.kind === 'bed') return { text: `${target.label || 'Sleep'} for 8 hours (${formatSLL(target.cost)})`, action: 'sleep', short: target.label === 'Book & sleep' ? 'Book' : 'Sleep' };
     if (target.kind === 'fridge') return { text: 'Open fridge storage', action: 'fridge', short: 'Store' };
@@ -95,7 +96,10 @@ export class InteractionManager {
       return;
     }
 
+    if (t.kind === 'spot') { t.spot.run?.(); return; }
+
     if (t.kind === 'stall') {
+      if (this.world.extras?.stallMenu) { this.world.extras.stallMenu(t.stall); return; }
       const price = this._stallPrice(t.stall);
       if (this.world.wallet.balance < price) { this.world.ui?.notify('Not enough money.', 'warn'); return; }
       this.world.wallet.debit(price, 'buy_food');
@@ -126,6 +130,7 @@ export class InteractionManager {
     }
 
     if (t.kind === 'exit') { player.exitRequested = true; return; }
+    if (t.kind === 'jail') { this.world.crimes.jailDialog(); return; }
     if (t.kind === 'bed') { this.sleep(player, 8, t.cost); return; }
     if (t.kind === 'fridge') { this._openFridge(); return; }
   }
@@ -189,7 +194,7 @@ export class InteractionManager {
         pitch: Math.max(0.5, Math.min(1.6, (npc.appearance?.voicePitch || 130) / 130)),
         rate: npc.appearance?.voiceRate || 0.95,
         volume: npc.appearance?.voiceVolume || 0.85,
-        voiceIndex: npc.appearance?.voiceIndex,
+        voiceIndex: npc.appearance?.voiceIndex, vp: npc.appearance?.vp, gender: npc.appearance?.gender,
       });
     } else if (this.world.barks) this.world.barks.play(npc, 'greet', { pan: 0 });
     return dur;
@@ -218,14 +223,18 @@ export class InteractionManager {
     // inside: the people who work here, the exit, and a bed at a guest house
     const room = this.world.room;
     if (!room) return;
+    // in the police cell: the only thing to do is call the desk officer about bail
+    if (this.world.jail) { this.current = { kind: 'jail' }; this.prompt = { text: 'Call the desk officer about bail', action: 'jail', short: 'Bail' }; return; }
     let best = null, bd = INTERACT_RANGE * INTERACT_RANGE;
     for (const npc of room.people) {
+      if (room.custom && (room.custom.level || 0) !== (npc.level || 0)) continue;
       const d = (npc.x - player.x) ** 2 + (npc.z - player.z) ** 2;
       if (d < bd) { bd = d; best = { kind: 'npc', npc }; }
     }
-    const de = (room.exit.x - player.x) ** 2 + (room.exit.z - player.z) ** 2;
+    const de = room.custom && room.custom.level ? 1e9 : (room.exit.x - player.x) ** 2 + (room.exit.z - player.z) ** 2;
     if (de < bd * 1.3) { bd = de; best = { kind: 'exit' }; }
     if (room.bed) { const db = (room.bed.x - player.x) ** 2 + (room.bed.z - player.z) ** 2; if (db < 2.2 * 2.2 && db < bd) best = { kind: 'bed', cost: room.bed.cost, label: room.bed.label }; }
+    for (const sp of room.spots || []) { const ds = (sp.x - player.x) ** 2 + (sp.z - player.z) ** 2; if (ds < (sp.r || 1.6) ** 2 && ds < bd * 2) { bd = Math.min(bd, ds); best = { kind: 'spot', spot: sp }; } }
     if (room.fridge) { const df = (room.fridge.x - player.x) ** 2 + (room.fridge.z - player.z) ** 2; if (df < 2.2 * 2.2 && df < bd) best = { kind: 'fridge' }; }
     if (best) { this.current = best; this.prompt = this._promptFor(best); }
   }

@@ -4,7 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>DI KONTRI</title>
-<meta name="claude:search" content="A 3D open-world game set across Sierra Leone, with Freetown built on its real main roads and neighbourhoods and the rest of the country scaled down around it. Players walk, ride okadas, kekes and poda-podas, take passenger and delivery jobs, talk to townspeople who have jobs and daily routines, buy food at market stalls, go inside mosques, churches, clinics and bars, and hear the call to prayer, bells and car radio stations. Third-person city sandbox with a light police wanted level for reckless driving and no weapons, for touch or keyboard.">
+<meta name="claude:search" content="DI KONTRI is a 3D open-world game set across Sierra Leone. Drive cars, okadas and kekes, outrun the police, fight, buy cars at car centres and phones at phone shops, eat at restaurants, stay in tall hotels with lifts, shop, take selfies and videos. Works on phone (landscape, analog stick) and computer. Live mode adds voice chat and shared vehicles.">
+<!-- added to a phone's home screen, the game opens full screen and sideways (manifest.webmanifest) -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#07100c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
 <!-- three.js r160 is bundled in vendor/, so the game runs without internet -->
 <script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.min.js","three/addons/":"./vendor/three/examples/jsm/"}}</script>
 <style>
@@ -46,7 +53,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 #startupActions #play{flex-basis:100%;margin:0;min-height:50px;background:var(--g);color:#06110b;border:0;font-size:15px}
 #startupActions #register{border-color:#476a55;color:#a9eabc}
 #startupActions #startupSettings{border-color:#526d60;color:#c8d8ce}
-#startupActions #storyMode{border-color:#7b682f;color:#f2da82}
+#startupActions #newGame{border-color:#7b682f;color:#f2da82}
 #startupActions #liveMode{border-color:#2b6f82;color:#99def2}
 #registerOv{z-index:60}
 #prog{height:3px;border-radius:0;background:#26352e;margin:16px 0 0;width:100%;overflow:hidden}
@@ -114,6 +121,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .heroName{font:800 22px Arial,sans-serif;letter-spacing:.12em;fill:#fff;text-anchor:middle}
 .heroRole{font:700 12px Arial,sans-serif;letter-spacing:.12em;fill:#e8c547;text-anchor:middle}
 @media(max-width:700px){.tcard{padding:22px 18px}.tcard h1{font-size:clamp(48px,16vw,78px)}#title svg{opacity:.82}#startupActions button{flex:1 1 42%;min-width:140px}}
+@media (orientation:landscape) and (max-height:520px){.tcard{padding:14px 20px;margin:calc(8px + env(safe-area-inset-top)) 16px calc(8px + env(safe-area-inset-bottom));max-width:660px;width:min(660px,calc(100% - 32px))}.tcard h1{font-size:44px}.tcard p{font-size:13px;margin-top:6px}.tcard small{display:none}#prog{margin-top:8px}#step{font-size:11px;margin-top:4px;min-height:14px}#startupActions{margin-top:8px;gap:6px;max-width:none}#startupActions button{flex:1 1 26%;min-width:0;min-height:40px;padding:6px 10px;font-size:13px}#startupActions #play{min-height:44px}}
 </style>
 <div id="intro">
   <div id="introBack"></div><div id="introVignette"></div><div id="introBars"></div>
@@ -187,10 +195,11 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     <div id="startupActions">
       <button id="play" disabled>Loading…</button>
       <button id="loadGame" disabled>Load game</button>
-      <button id="storyMode">Story mode</button>
+      <button id="newGame">New game</button>
       <button id="liveMode">Play live</button>
       <button id="register">Create avatar</button>
       <button id="startupSettings">Game settings</button>
+      <button id="fullBtn" class="fsOnly">Full screen</button>
     </div>
     <small>Freetown's main roads, neighbourhoods and landmarks sit in their real places and the city is drawn at about a third of its real size; the rest of the country is scaled down around it. Small streets and houses are generated.</small>
   </div>
@@ -239,7 +248,11 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 #btns{position:absolute;right:calc(12px + env(safe-area-inset-right));bottom:calc(76px + env(safe-area-inset-bottom));display:none;pointer-events:auto;width:210px;height:190px}
 #btns button{position:absolute;border-radius:50%;background:var(--hud);border:3px solid rgba(255,255,255,.6);font-weight:800;font-size:13px;touch-action:none}
 #btns button{pointer-events:auto}
+#btns button{transform:scale(var(--btnScale,1));transform-origin:0 0}
 #bAuto,#bMap,#bRides,#bRadio{width:52px;height:52px;font-size:11px!important}
+#bHit,#bPhone{width:54px;height:54px;font-size:11px!important}
+#bHit{background:rgba(190,40,30,.82)!important}
+body.touch.land #bHit,body.touch.land #bPhone{width:54px;height:54px}
 #bAct{right:0;bottom:0;width:84px;height:84px;background:var(--g)!important;color:#07100c!important;font-size:13px!important}
 #bRun{right:94px;bottom:4px;width:64px;height:64px}
 #bBrake{right:6px;bottom:94px;width:64px;height:64px}
@@ -264,6 +277,24 @@ body.touch #job{top:calc(70px + env(safe-area-inset-top))}
 #needs .low i{background:#e74c3c}#needs .low{color:#ffb4a8}
 #wanted{position:absolute;right:calc(14px + env(safe-area-inset-right));top:calc(160px + env(safe-area-inset-top));display:none;font-size:22px;letter-spacing:2px;color:#fff;text-shadow:0 2px 0 #000,0 0 8px #000}
 #wanted.on{display:block;animation:flash 1s steps(2) infinite}@keyframes flash{50%{color:#ffd23f}}
+#wanted small{display:block;margin-top:2px;font-size:11px;font-weight:800;letter-spacing:0;text-align:right;color:#e7f2ea}
+#wanted.search{animation:searchBlink 1.6s ease-in-out infinite;color:#c9d2ce}@keyframes searchBlink{50%{opacity:.45}}
+/* the police (police.js): BUSTED when you're caught, the bar during the ride to the station, the fade for skips */
+#busted{position:absolute;inset:0;display:none;place-items:center;z-index:6;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 35%,rgba(0,0,0,.55))}
+#busted.on{display:grid;animation:bustIn .45s ease-out}
+#busted div{text-align:center}
+#busted b{display:block;font:900 clamp(56px,13vw,128px)/1 "Baloo 2",system-ui,sans-serif;color:#fff;letter-spacing:.04em;text-shadow:0 4px 0 #0b2545,0 0 26px rgba(0,0,0,.85);transform:rotate(-4deg)}
+#busted span{display:inline-block;margin-top:12px;padding:6px 14px;border-radius:4px;background:#0b2545;color:#fff;font-weight:800;font-size:clamp(14px,3.6vw,19px)}
+@keyframes bustIn{from{opacity:0;transform:scale(1.35)}to{opacity:1;transform:none}}
+#arrestBar{position:absolute;left:50%;transform:translateX(-50%);top:calc(10px + env(safe-area-inset-top));display:none;align-items:center;gap:10px;pointer-events:auto;z-index:5;width:max-content;max-width:min(560px,94vw);border-left:3px solid #4f7dff}
+#arrestBar.on{display:flex}
+#arrestBar span{font-weight:700;font-size:14px;line-height:1.3}
+#arrestBar button{flex:none;min-height:40px;padding:6px 14px;border-radius:5px;background:#f4d03f;color:#1b1b1b;font-weight:800;border:0}
+/* phones: under the top buttons, left of the minimap */
+body.touch #arrestBar{left:calc(10px + env(safe-area-inset-left));transform:none;top:calc(112px + env(safe-area-inset-top));max-width:calc(100vw - 185px);flex-wrap:wrap;gap:6px}
+body.touch #arrestBar span{font-size:13px}
+#fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .45s;z-index:20}
+#fade.on{opacity:1}
 #toast[data-kind=warn]{border-left-color:#e74c3c}#toast[data-kind=good]{border-left-color:var(--y)}
 #dlg{position:absolute;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(560px,94vw);display:none;pointer-events:auto;padding:14px 16px 12px;border-left:3px solid var(--g);z-index:5}
 #dlg.on{display:block}
@@ -278,7 +309,70 @@ body.touch #dlg{bottom:calc(200px + env(safe-area-inset-bottom))}
 body.touch #needs{top:calc(230px + env(safe-area-inset-top))}
 body.touch #wanted{top:calc(276px + env(safe-area-inset-top))}
 @media (max-width:600px){#menu button span{display:none}}
+/* phones: all nine top buttons in one row, so none hides behind the minimap */
+@media (max-width:440px){#menu{gap:3px;flex-wrap:nowrap}#menu button{min-width:32px;min-height:40px;padding:4px 6px}#menu svg{width:18px;height:18px}}
 @media (max-width:900px),(max-height:520px){#radar{width:150px;height:108px}#speed{left:calc(172px + env(safe-area-inset-left))}#area b{font-size:20px}#area span{font-size:13px}#keys{display:none}#money{font-size:20px}}
+/* ---------- phones and tablets ---------- */
+/* the movement stick rests where your thumb goes and follows it when you press anywhere near; arrow pad instead if chosen in Settings */
+#stickBase.idle{opacity:.5}
+body.touch:not(.dpadmode) #dpad{display:none}
+body.touch.dpadmode #stickZone{display:none}
+body:not(.touch) .touchOnly,body:not(.canfs) .fsField{display:none}
+#bRide{width:54px;height:54px;font-size:12px!important;line-height:1.05;display:none}
+#bLeave{position:absolute;left:calc(12px + env(safe-area-inset-left));top:calc(64px + env(safe-area-inset-top));display:none;pointer-events:auto;min-height:44px;font-weight:800;font-size:14px;border-left:3px solid var(--g)}
+#bLeave.on{display:block}
+/* full screen buttons only where the browser offers full screen */
+.fsOnly{display:none!important}
+body.canfs .fsOnly{display:flex!important}
+body.canfs #startupActions .fsOnly{display:block!important}
+#menuFull .fsOut{display:none}body.fs #menuFull .fsIn{display:none}body.fs #menuFull .fsOut{display:inline}
+/* turn your phone sideways */
+#rotate{position:fixed;inset:0;z-index:90;display:none;place-items:center;background:#07100c;color:#fff;text-align:center;padding:24px}
+#rotate.on{display:grid}
+#rotate svg{display:block;width:88px;height:88px;margin:0 auto 16px;animation:tilt 2.6s ease-in-out infinite}
+@keyframes tilt{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+#rotate b{display:block;font-size:24px;line-height:1.15;margin-bottom:8px}
+#rotate span{display:block;color:#c9d6ce;font-size:15px;max-width:300px;margin:0 auto 20px}
+#rotate button{min-height:44px;padding:8px 16px;border-radius:6px;background:transparent;border:1px solid rgba(255,255,255,.35);color:#fff;font-weight:700;font-size:14px}
+@media (prefers-reduced-motion:reduce){#rotate svg{animation:none}}
+/* phone held sideways: street name and minimap top left, buttons and money top right, needs and stars under them,
+   the stick bottom left and the action buttons in an arc bottom right (placed by ui.js) */
+body.touch.land #area{top:calc(8px + env(safe-area-inset-top));left:calc(12px + env(safe-area-inset-left));max-width:calc(100vw - 540px);min-width:120px}
+body.touch.land #area b{display:block;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.touch.land #area span{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+body.touch.land #radar{left:calc(10px + env(safe-area-inset-left));right:auto;top:calc(52px + env(safe-area-inset-top));bottom:auto;width:150px;height:107px}
+body.touch.land #tr{flex-direction:row-reverse;align-items:flex-start;gap:8px;top:calc(8px + env(safe-area-inset-top))}
+body.touch.land #money{font-size:17px;padding-top:2px}
+body.touch.land #clock{font-size:12px;margin-top:4px}
+body.touch.land #menu{flex-wrap:wrap;max-width:min(440px,58vw);gap:4px}
+body.touch.land #menu button{min-width:38px;min-height:38px;padding:3px 8px}
+body.touch.land #menu button span{display:none}
+body.touch.land #menu svg{width:19px;height:19px}
+@media (max-width:760px){body.touch.land #menu{gap:3px}body.touch.land #menu button{min-width:34px;min-height:36px;padding:2px 6px}body.touch.land #menu svg{width:17px;height:17px}body.touch.land #area{max-width:calc(100vw - 500px)}}
+body.touch.land #needs{top:calc(56px + env(safe-area-inset-top))}
+body.touch.land #wanted{top:calc(94px + env(safe-area-inset-top));font-size:18px}
+body.touch.land #job{top:calc(52px + env(safe-area-inset-top));max-width:38vw;padding:6px 10px}
+body.touch.land #job b{font-size:13px}body.touch.land #job div{font-size:12px}
+body.touch.land #story,body.touch.land #autopilot{top:calc(166px + env(safe-area-inset-top));left:calc(10px + env(safe-area-inset-left));width:min(250px,34vw);padding:6px 10px}
+body.touch.land #story span,body.touch.land #autopilot span{font-size:12px}
+body.touch.land #bLeave{top:calc(166px + env(safe-area-inset-top));left:calc(10px + env(safe-area-inset-left))}
+body.touch.land #prompt{bottom:calc(62px + env(safe-area-inset-bottom));max-width:44vw;font-size:13px;text-align:center}
+body.touch.land #speed{bottom:calc(6px + env(safe-area-inset-bottom))}
+body.touch.land #speed b{font-size:30px}body.touch.land #speed span{font-size:11px}
+body.touch.land #toast{top:30%;max-width:50vw;font-size:14px;padding:8px 14px}
+body.touch.land #dlg{bottom:calc(6px + env(safe-area-inset-bottom));width:min(560px,64vw);max-height:calc(100vh - 64px);overflow:auto;padding:10px 12px}
+body.touch.land #dlg p{font-size:15px;margin:4px 0 8px}
+body.touch.land #arrestBar{left:50%;transform:translateX(-50%);top:calc(52px + env(safe-area-inset-top));max-width:48vw}
+body.touch.land #bMap,body.touch.land #bAuto,body.touch.land #bRides{display:none}
+body.touch.land #bAct{width:78px;height:78px;font-size:15px!important}
+body.touch.land #bRun,body.touch.land #bBrake{width:62px;height:62px}
+body.touch.land #bHorn,body.touch.land #bRadio{width:50px;height:50px;font-size:12px!important}
+body.touch.land #fps{top:auto;bottom:calc(6px + env(safe-area-inset-bottom))}
+/* menus sideways: the map fits the height */
+@media (orientation:landscape) and (max-height:520px){
+  #mapWrap{max-width:calc(100vh - 150px)}
+  .ph{padding:10px 14px 4px}.ph h2{font-size:20px}.pb{padding:4px 14px 14px}
+}
 </style>
 <div id="hud">
   <div id="tr">
@@ -293,6 +387,7 @@ body.touch #wanted{top:calc(276px + env(safe-area-inset-top))}
       <button data-open="transportOv" aria-label="Taxi, poda-poda and bus rides"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 17h14l-1-9H6l-1 9Zm2 0v3m10-3v3M7 12h10M8 8l1-3h6l1 3"/></svg><span>Rides</span></button>
       <button id="menuAuto" aria-label="Autopilot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="m12 7 4 5-4 5m-4-5h8"/></svg><span>Autopilot</span></button>
       <button id="voiceBtn" aria-label="Microphone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8"/></svg><span>Mic</span></button>
+      <button id="menuFull" class="fsOnly" aria-label="Full screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path class="fsIn" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="fsOut" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg><span>Full screen</span></button>
       <button data-open="setOv" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2Z"/></svg><span>Settings</span></button>
     </div>
   </div>
@@ -305,15 +400,26 @@ body.touch #wanted{top:calc(276px + env(safe-area-inset-top))}
   <div id="prompt" class="pill"></div>
   <div id="toast" class="pill"></div>
   <div id="fps" class="pill"></div>
-  <div id="keys" class="pill">WASD move · Shift run/boost · Space brake/jump · E talk/buy/enter/ride · F vehicle · H horn · R radio · M map · J jobs · C studio</div>
+  <div id="saved" aria-live="polite">Game saved</div><div id="guide"><i id="guideArr"><svg viewBox="0 0 24 24" width="26" height="26"><path d="M12 2l8 18-8-5-8 5z" fill="#fff"/></svg></i><span id="guideTxt"></span><button id="guideX">Stop</button></div>
+  <div id="keys" class="pill">WASD move · Shift run/boost · Space brake/jump · E talk/buy/enter/ride · V punch · P phone · F vehicle · H horn · R radio · M map · J jobs · C studio</div>
   <div id="needs"><div id="nFood">FOOD <u><i></i></u></div><div id="nEnergy">ENERGY <u><i></i></u></div></div>
   <div id="wanted" aria-label="Wanted level"></div>
+  <div id="busted" aria-live="assertive"><div><b>BUSTED</b><span>Polis dɔn kech yu! The police caught you.</span></div></div>
+  <div id="arrestBar" class="pill"><span></span><button id="arrestSkip">Skip ride</button></div>
+  <div id="fade"></div>
   <div id="dlg" class="pill" role="dialog" aria-live="polite"><div class="who"><b></b><span></span></div><p></p><div class="ch"></div><div id="dlgCommandRow"><input id="dlgCommand" maxlength="80" placeholder="Tell the character where to go…"><button id="dlgCommandSend">Send</button><button id="dlgCommandStop">Stop autopilot</button></div></div>
   <div id="bubs"></div>
   <div id="stickZone"><div id="stickBase"><div id="stickKnob"></div></div></div>
   <div id="dpad"><button id="dUp" aria-label="Up">↑</button><button id="dDown" aria-label="Down">↓</button><button id="dLeft" aria-label="Left">←</button><button id="dRight" aria-label="Right">→</button></div>
-  <div id="btns"><button id="bBrake">Brake</button><button id="bHorn">Horn</button><button id="bRun">Run</button><button id="bAct">Ride</button><button id="bAuto">Auto</button><button id="bMap">Map</button><button id="bRides">Rides</button><button id="bRadio">Radio</button></div>
+  <div id="btns"><button id="bBrake">Brake</button><button id="bHorn">Horn</button><button id="bRun">Run</button><button id="bAct">Ride</button><button id="bAuto">Auto</button><button id="bMap">Map</button><button id="bRides">Rides</button><button id="bRadio">Radio</button><button id="bHit">Punch</button><button id="bPhone">Phone</button><button id="bRide">Get on</button></div>
+  <button id="bLeave" class="pill">Leave building</button>
 </div>
+<!-- phones held upright: ask for landscape (the game is laid out for it) -->
+<div id="rotate" role="dialog" aria-label="Turn your phone sideways"><div>
+  <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="20" y="6" width="24" height="44" rx="4"/><path d="M29 43h6"/><path d="M50 30a20 20 0 0 1-14 22" stroke-dasharray="3 4"/><path d="m33 49 3 3-3 3"/></svg>
+  <b>Turn your phone sideways</b><span>DI KONTRI is made to play in landscape, with the stick on the left and the buttons on the right.</span>
+  <button id="rotateAnyway">Play upright anyway</button>
+</div></div>
 
 <style>
 .ov{position:fixed;inset:0;z-index:30;display:none;place-items:center;background:rgba(2,7,5,.72);padding:calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom));backdrop-filter:blur(8px)}
@@ -345,17 +451,23 @@ input[type=range]{width:100%;accent-color:var(--g);height:32px}
   <div class="pb">
     <style>
       #mapWrap{position:relative;width:100%;max-width:720px;margin:0 auto;aspect-ratio:1;border-radius:6px;overflow:hidden;background:#173a2e;touch-action:none;border:1px solid var(--line)}
-      #mapBig{position:absolute;inset:0;width:100%;height:100%;transition:transform .18s ease}
-      #mapLabels{position:absolute;inset:0;transition:transform .18s ease}
-      .mc{position:absolute;transform:translate(-50%,-50%);padding:1px 7px;border-radius:9px;background:rgba(255,255,255,.93);color:#0e1d16;font-size:12px;font-weight:700;white-space:nowrap;min-height:24px;border:2px solid transparent}
+      #mapBig{position:absolute;left:0;top:0;width:100%;height:100%;transform-origin:0 0;will-change:transform}
+      #mapLabels{position:absolute;left:0;top:0;width:100%;height:100%;transform-origin:0 0;will-change:transform;--inv:1}
+      #mapWrap{cursor:grab}#mapWrap.drag{cursor:grabbing}#mapWrap.pinning{cursor:crosshair;outline:3px solid #e8c547}
+      .mc.pin{background:#ffe9e9;border-color:#d63031;font-weight:800}
+      #mapHint{font-size:12px;text-align:center;margin:4px 0 0;opacity:.8}
+      #guide{position:fixed;left:50%;top:122px;transform:translateX(-50%);z-index:30;display:none;align-items:center;gap:10px;padding:6px 8px 6px 14px;border-radius:999px;background:rgba(7,13,10,.86);color:#edf4ef;font-size:14px;font-weight:700;border:2px solid #4285f4;max-width:92vw}
+      #saved{position:fixed;left:calc(12px + env(safe-area-inset-left));bottom:calc(10px + env(safe-area-inset-bottom));z-index:31;padding:4px 10px;border-radius:999px;background:rgba(7,13,10,.78);color:#9be7b0;font:700 12px sans-serif;opacity:0;transition:opacity .4s;pointer-events:none}#saved.on{opacity:1}#guide.on{display:flex}#guideArr{font-style:normal;display:inline-grid;place-items:center;width:38px;height:38px;border-radius:50%;background:#4285f4;color:#fff;font-size:24px;line-height:1;transition:transform .12s}#guide{font-size:15px}#guide button{border:0;border-radius:999px;background:#d63031;color:#fff;font-weight:800;padding:6px 12px;font-size:13px}
+      .mc{position:absolute;transform:translate(-50%,-50%) scale(var(--inv,1));padding:1px 7px;border-radius:9px;background:rgba(255,255,255,.93);color:#0e1d16;font-size:12px;font-weight:700;white-space:nowrap;min-height:24px;border:2px solid transparent}
       .mc.lm{background:rgba(255,236,170,.96)}.mc.hood{background:rgba(220,240,255,.92);font-size:11px}.mc.access{background:rgba(207,255,220,.96);border-color:#20a64b;font-size:10px}.mc.access.resid{background:#d8ffe2;border-color:#127a26;font-weight:800}.mc.access.hotel{background:#fff1b8;border-color:#b8860b;font-weight:800}
       .mc.sel{border-color:var(--b);background:#fff}
       #mapTools{display:flex;gap:8px;justify-content:center;margin:10px 0}
       #travel{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}
       #travel b{font-size:18px}
     </style>
-    <div id="mapTools"><div class="seg" id="mapZoom"><button data-v="country" class="on">Whole country</button><button data-v="freetown">Freetown</button></div><button class="btn" id="mapZoomOut" aria-label="Zoom out">−</button><button class="btn" id="mapZoomIn" aria-label="Zoom in">+</button></div>
+    <div id="mapTools"><div class="seg" id="mapZoom"><button data-v="country" class="on">Whole country</button><button data-v="freetown">Freetown</button></div><button class="btn" id="mapPin">📍 Drop pin</button><button class="btn" id="mapMe">Me</button><button class="btn" id="mapZoomOut" aria-label="Zoom out">−</button><button class="btn" id="mapZoomIn" aria-label="Zoom in">+</button></div>
     <div id="mapWrap"><canvas id="mapBig" width="1024" height="1024"></canvas><div id="mapLabels"></div></div>
+    <p id="mapHint" class="muted">Drag to move the map. Scroll or pinch to zoom. Press “Drop pin”, then tap the map to mark a spot. Tap a place or pin, then “Guide me” to see the road route on your screen.</p>
     <div id="travel"><span class="muted">Tap a place to fast-travel there, or drive the whole way.</span></div>
   </div>
 </div></div>
@@ -471,7 +583,13 @@ input[type=range]{width:100%;accent-color:var(--g);height:32px}
     <div class="row2"><div class="fld"><label for="vol">Volume</label><input type="range" id="vol" min="0" max="1" step=".05"></div><div class="fld"><label for="mvol">Music and radio</label><input type="range" id="mvol" min="0" max="1" step=".05"></div></div>
     <div class="fld"><span>Spoken dialogue</span><div class="seg" id="sV"><button data-v="on">On</button><button data-v="off">Off</button></div><p class="muted">Townspeople read their lines aloud with your browser's text-to-speech voice when you talk to them, and on the Krio Talk radio station.</p></div>
     <div class="fld"><span>Frame counter</span><div class="seg" id="sF"><button data-v="off">Hidden</button><button data-v="on">Shown</button></div></div>
-    <div class="fld"><span>Controls</span><p class="muted" style="margin:0">Keyboard: WASD or arrows to walk or drive, Shift to run or boost, Space to jump or brake, E to talk, buy food, go in a door or ride (whatever is nearest), F to get on or off a vehicle, 1–6 to answer in a conversation, H horn, R car radio (press again for the next station), M map, J jobs, C studio, Esc closes panels or leaves a building. Drag the screen to look around; scroll to zoom.<br>Touch: left thumb anywhere on the left half to move or steer, drag the right half to look, buttons on the right.</p></div>
+    <div class="fld"><span>Controls</span><p class="muted" style="margin:0">Keyboard: WASD or arrows to walk or drive, Shift to run or boost, Space to jump or brake, E to talk, buy food, go in a door or ride (whatever is nearest), F to get on or off a vehicle, 1–6 to answer in a conversation, H horn, R car radio (press again for the next station), M map, J jobs, C studio, Esc closes panels or leaves a building. Drag the screen to look around; scroll to zoom.<br>Touch: the stick bottom left moves you or steers (push it all the way to run), drag anywhere else to look round and pinch to zoom. The big button does whatever is nearest (talk, buy, go in, ride, get off), Get on / Get off is for vehicles, and Leave building takes you outside. Map, jobs, studio, rides, autopilot and settings are along the top.</p></div>
+    <div class="fld touchOnly"><span>Moving on the touch screen</span><div class="seg" id="sMove"><button data-v="stick">Analog stick</button><button data-v="dpad">Arrow buttons</button></div></div>
+    <div class="fld touchOnly"><span>Stick sensitivity <b id="sensVal"></b></span><input type="range" id="sSens" min="50" max="200" step="5"><p class="muted">Higher: a small push on the stick moves you more. Lower: you must push further.</p></div>
+    <div class="fld touchOnly"><span>Run when the stick is pushed past <b id="runAtVal"></b></span><input type="range" id="sRunAt" min="55" max="100" step="5"><p class="muted">Pushed less than this you walk (slower the less you push). Pushed this far or more you run. The Run button always runs, and Jump always jumps.</p></div>
+    <div class="fld touchOnly"><span>Button size <b id="btnSizeVal"></b></span><input type="range" id="sBtnSize" min="70" max="140" step="5"><p class="muted">To move the stick and buttons, open Customize controls below and drag them.</p></div>
+    <div class="fld touchOnly"><span>Phone held upright</span><div class="seg" id="sOr"><button data-v="land">Ask me to turn it sideways</button><button data-v="any">Let me play upright</button></div></div>
+    <div class="fld touchOnly fsField"><span>Full screen when you start</span><div class="seg" id="sFull"><button data-v="on">On</button><button data-v="off">Off</button></div><p class="muted">When you press Play the game fills the screen and turns sideways, where the browser allows it.</p></div>
     <div class="acts"><button class="btn warn" id="reset">Reset money and progress</button><button class="btn" id="customizeControls">Customize controls</button><button class="btn" id="exitMenu">Exit to start screen</button></div>
   </div>
 </div></div>
@@ -491,6 +609,6 @@ input[type=range]{width:100%;accent-color:var(--g);height:32px}
   </div>
 </div></div>
 
-<script type="module" src="js/main.js?v=19" onerror="document.getElementById('step').textContent = location.protocol === 'file:' ? 'Open this folder with a local server (in VS Code: right-click index.html, then Open with Live Server). Browsers block game files opened straight from disk.' : 'Could not load the 3D engine from the vendor folder. Check that the vendor folder sits next to index.html, then reload.'; document.getElementById('play').textContent = 'Not loaded';"></script>
+<script type="module" src="js/main.js?v=25" onerror="document.getElementById('step').textContent = location.protocol === 'file:' ? 'Open this folder with a local server (in VS Code: right-click index.html, then Open with Live Server). Browsers block game files opened straight from disk.' : 'Could not load the 3D engine from the vendor folder. Check that the vendor folder sits next to index.html, then reload.'; document.getElementById('play').textContent = 'Not loaded';"></script>
 </body>
 </html>

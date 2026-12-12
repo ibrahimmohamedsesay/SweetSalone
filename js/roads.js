@@ -250,7 +250,7 @@ function buildFurniture(scene) {
     // street-name signs at both ends of named streets in towns
     if (r.zone && r.len > 60 || (r.kind === 'main' || r.kind === 'beach')) for (const end of [0, 1]) {
       const i = end ? r.n - 2 : 1; if (signs.length > 420) break;
-      const dx = r.x[i + 1] - r.x[i], dz = r.z[i + 1] - r.z[i], l = Math.hypot(dx, dz) || 1, nx = -dz / l, nz = dx / l, off = r.w / 2 + (r.gut ? .6 : 0) + 1.1, x = r.x[i] + nx * off, z = r.z[i] + nz * off;
+      const dx = r.x[i + 1] - r.x[i], dz = r.z[i + 1] - r.z[i], l = Math.hypot(dx, dz) || 1, nx = -dz / l, nz = dx / l, off = r.w / 2 + (r.gut ? .6 : 0) + 3.2, x = r.x[i] + nx * off, z = r.z[i] + nz * off;
       signs.push({ x, z, y: surfaceH(x, z), rot: Math.atan2(dx, dz), name: r.name });
     }
   }
@@ -268,16 +268,8 @@ function buildFurniture(scene) {
   const postM = new THREE.MeshStandardMaterial({ color: 0x9a9fa4, metalness: .6, roughness: .5 }), postG = new THREE.CylinderGeometry(.05, .05, 2.8, 6).translate(0, 1.4, 0), boardG = new THREE.PlaneGeometry(1.9, .36);
   for (const s of signs) {
     const g = new THREE.Group(); const post = new THREE.Mesh(postG, postM); g.add(post);
-    const mat = new THREE.MeshStandardMaterial({ map: streetSignTex(s.name), roughness: .6, side: THREE.DoubleSide }); const b = new THREE.Mesh(boardG, mat); b.position.set(0, 2.75, 0); b.rotation.y = Math.PI / 2; g.add(b);
+    const mat = new THREE.MeshStandardMaterial({ map: streetSignTex(s.name), roughness: .6 }); const b = new THREE.Mesh(boardG, mat); b.position.set(0, 2.75, 0); b.rotation.y = Math.PI / 2; g.add(b); const b2 = new THREE.Mesh(boardG, mat); b2.position.set(0, 2.75, 0); b2.rotation.y = -Math.PI / 2; g.add(b2);
     g.position.set(s.x, s.y, s.z); g.rotation.y = s.rot; g.userData.cull = true; scene.add(g); roadMeshes.push(g); poles.push({ x: s.x, z: s.z, r: .12 });
-    const overhead = new THREE.Group();
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(5.8, .16, .16), postM);
-    arm.position.set(0, 5.2, 0); overhead.add(arm);
-    const plate = new THREE.Mesh(boardG, mat);
-    plate.position.set(0, 5.42, 0); plate.rotation.y = Math.PI / 2; overhead.add(plate);
-    const plate2 = plate.clone(); plate2.rotation.y = -Math.PI / 2; overhead.add(plate2);
-    overhead.position.set(s.x, s.y, s.z); overhead.rotation.y = s.rot; overhead.userData.cull = true;
-    scene.add(overhead); roadMeshes.push(overhead);
   }
   // light pools under street lamps (visible at night)
   if (LH.length) {

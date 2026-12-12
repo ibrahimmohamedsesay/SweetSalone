@@ -81,7 +81,8 @@ export class Barks {
     const pitch = (npc?.appearance?.voicePitch || 130) / 130;
     speak(this.sound, phrase, {
       kind: npc?.appearance?.voiceKind || 'male',
-      pitch: 100 * pitch,
+      pitch: npc?.appearance?.voicePitch,
+      vp: npc?.appearance?.vp,
       pan: opts.pan ?? 0,
       gain: (opts.volume ?? 0.7) * this.volumeScale,
       speed: opts.rate ?? 1,

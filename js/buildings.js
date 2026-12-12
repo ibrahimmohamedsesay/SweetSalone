@@ -2,7 +2,7 @@
 // water tanks, shop signs, market stalls, mosques, churches and Freetown landmarks.
 import * as THREE from 'three';
 import { TEX, SHOP_NAMES, BILLBOARDS, textTex } from './tex.js';
-import { roads, nearestRoad, groundH, ZONES } from './roads.js?v=3';
+import { roads, nearestRoad, groundH, ZONES } from './roads.js?v=4';
 import { seaAt, riverAt, inSL, urbanAt, HOODS, TOWNS, LANDMARKS, WORLD } from './geo.js';
 import { clamp, lerp, Rng, SpatialHash, h1 } from './util.js';
 

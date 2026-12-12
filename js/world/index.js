@@ -6,7 +6,7 @@ import * as THREE from 'three';
 // --- the game's own modules ---
 import { buildings, stalls, musicSpots, solids, hitsSolid, resolveSolids, SPECIALS } from '../buildings.js?v=3';
 import { terrainH, seaAt, urbanAt, inSL, HOODS, TOWNS, LANDMARKS, WORLD, nearestHood } from '../geo.js';
-import { roads, nearestRoad, groundH, surfaceH, ZONES } from '../roads.js?v=3';
+import { roads, nearestRoad, groundH, surfaceH, ZONES } from '../roads.js?v=4';
 import { textTex } from '../tex.js';
 import { Person } from '../people.js';
 
@@ -15,11 +15,14 @@ import { initNPCs, updateNPCs } from '../npc/index.js?v=4';
 import { navgraph } from '../npc/navgraph.js?v=3';
 import { OCCUPATIONS } from '../npc/occupations.js';
 import { LLMClient } from '../npc/llm.js';
-import { InteractionManager } from '../npc/interactions.js?v=2';
+import { InteractionManager } from '../npc/interactions.js?v=3';
 import { buildExpandedInterior } from '../npc/interiors-expanded.js';
 import { buildInteriorInto } from '../npc/interiors.js';
+import { Venues, buildRestaurant, buildCarCentre, buildPhoneShop, buildGoodsShop } from '../extras/venues.js?v=1';
+import { buildTower, attachTower } from '../extras/hotel.js';
+import { addSolid } from '../buildings.js?v=3';
 import { ConversationManager } from '../npc/conversations.js';
-import { CrimeSystem } from '../npc/crimes.js?v=3';
+import { CrimeSystem } from '../npc/crimes.js?v=4';
 import { warmUpVoices } from '../npc/speech.js';
 
 // --- economy and player ---
@@ -68,8 +71,10 @@ export function createWorld(game) {
   };
 
   // 1. Buildings you can walk into, and the places people work
-  world.enterables = chooseEnterables();
+  world.venues = new Venues(world, game);
+  world.enterables = world.venues.assign(chooseEnterables());
   buildSigns(game.scene, world.enterables);
+  world.venues.buildOutside(game.scene, addSolid);
   const places = workPlaces(world.enterables);
   world.workPlaces = kind => places[kind] || [];
   world.signalPlaces = signalPlaces();
@@ -221,12 +226,12 @@ const SIGN = { police: ['POLICE STATION', '#0b2545', '#ffffff'], clinic: ['HEALT
 function buildSigns(scene, list) {
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   for (const [kind, [text, bg, fg]] of Object.entries(SIGN)) {
-    const items = list.filter(e => e.kind === kind); if (!items.length) continue;
-    const mat = new THREE.MeshStandardMaterial({ map: textTex(text, { w: 512, h: 96, bg, fg, outline: null }), roughness: .6, emissive: 0x222222 });
+    const items = list.filter(e => e.kind === kind && !e.venue); if (!items.length) continue;
+    const mat = new THREE.MeshStandardMaterial({ map: textTex(text, { w: 512, h: 96, bg, fg, outline: null }), roughness: .6, emissive: 0x222222, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
     const im = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mat, items.length);
     items.forEach((e, i) => {
       const fx = Math.sin(e.th), fz = Math.cos(e.th), w = Math.min(e.w * .8, 4.2);
-      pos.set(e.x + fx * (e.d / 2 + .08), e.gy + 2.75, e.z + fz * (e.d / 2 + .08)); q.setFromAxisAngle(up, e.th); sc.set(w, w * 96 / 512 * 1.4, 1);
+      pos.set(e.x + fx * (e.d / 2 + .16), e.gy + 2.75, e.z + fz * (e.d / 2 + .16)); q.setFromAxisAngle(up, e.th); sc.set(w, w * 96 / 512 * 1.4, 1);
       im.setMatrixAt(i, m.compose(pos, q, sc));
     });
     im.computeBoundingSphere(); scene.add(im);
@@ -269,20 +274,22 @@ const STAFF = { police: ['police', 0, -2.7], mosque: ['imam', 0, -4.6], church: 
 const EXPANDED = ['police', 'mosque', 'church', 'school', 'clinic', 'bar'];
 
 function enterRoom(world, b) {
-  const game = world.game, [W, D, H] = ROOMS[b.kind] || ROOMS.shop, oy = (b.gy ?? groundH(b.x, b.z)) - 300;
+  const game = world.game, oy = (b.gy ?? groundH(b.x, b.z)) - 300;
+  const V = b.venue ? makeVenue(b) : null, [W, D, H] = V ? [V.W, V.D, V.H] : (ROOMS[b.kind] || ROOMS.shop);
   const g = new THREE.Group();
-  if (EXPANDED.includes(b.kind)) buildExpandedInterior(g, b); else buildInteriorInto(g, b);
+  if (V) V.fill(g); else if (EXPANDED.includes(b.kind)) buildExpandedInterior(g, b); else buildInteriorInto(g, b);
   let ceiling = false; g.traverse(o => { if (o.isMesh && o.position.y >= H - .2 && o.geometry?.parameters?.width >= W * .9) ceiling = true; });
+  if (V?.noCeiling) ceiling = true;
   if (!ceiling) { const c = new THREE.Mesh(new THREE.BoxGeometry(W, .1, D), new THREE.MeshStandardMaterial({ color: 0xf2ead8, roughness: .9 })); c.position.y = H; g.add(c); }
   // the way out: a door and an EXIT sign on the front wall
   const door = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.3, .08), new THREE.MeshStandardMaterial({ color: 0x5a3a22, roughness: .7 })); door.position.set(0, 1.15, D / 2 - .12); g.add(door);
   const ex = new THREE.Mesh(new THREE.PlaneGeometry(1.1, .32), new THREE.MeshBasicMaterial({ map: textTex('EXIT', { w: 256, h: 76, bg: '#1e8449', fg: '#ffffff', outline: null }) })); ex.position.set(1.35, 2.15, D / 2 - .13); ex.rotation.y = Math.PI; g.add(ex);
   // lamps, and windows letting in the daylight (or the dark at night) along both side walls
   const n = D > 16 ? 2 : 1;
-  for (let i = 0; i < n; i++) { const L = new THREE.PointLight(0xfff0d8, 8 * W * D / n / 10, 0, 2); L.position.set(0, H - .4, n === 1 ? 0 : (i - .5) * D / 2); g.add(L); }
+  if (!V?.noLights) for (let i = 0; i < n; i++) { const L = new THREE.PointLight(0xfff0d8, Math.min(8 * W * D / n / 10, V ? 70 : 1e9), 0, 2); L.position.set(0, H - .4, n === 1 ? 0 : (i - .5) * D / 2); g.add(L); }
   const day = game.r?.dayK ?? 1, winM = new THREE.MeshStandardMaterial({ color: 0x1b2a33, emissive: new THREE.Color(0x9cc8e8).multiplyScalar(.15 + day * .85), roughness: .3 });
   const frameM = new THREE.MeshStandardMaterial({ color: 0x5a3a22, roughness: .7 }), wins = Math.max(1, Math.floor(D / 4));
-  for (const side of [-1, 1]) for (let i = 0; i < wins; i++) {
+  if (!V?.noWindows) for (const side of [-1, 1]) for (let i = 0; i < wins; i++) {
     const z = -D / 2 + (i + .5) * D / wins, wh = Math.min(1.3, H - 1.6);
     const win = new THREE.Mesh(new THREE.PlaneGeometry(1.2, wh), winM); win.position.set(side * (W / 2 - .11), 1.2 + wh / 2, z); win.rotation.y = -side * Math.PI / 2; g.add(win);
     const fr = new THREE.Mesh(new THREE.BoxGeometry(.06, wh + .16, 1.36), frameM); fr.position.set(side * (W / 2 - .09), 1.2 + wh / 2, z); g.add(fr);
@@ -291,7 +298,8 @@ function enterRoom(world, b) {
   g.position.set(b.x, oy, b.z); game.scene.add(g); g.updateMatrixWorld(true);
   // furniture to walk around (anything at body height that isn't a wall)
   const obstacles = [], box = new THREE.Box3();
-  g.traverse(o => {
+  if (V) for (const o of V.obs || []) obstacles.push({ x0: b.x + o[0], x1: b.x + o[1], z0: b.z + o[2], z1: b.z + o[3] });
+  if (!V) g.traverse(o => {
     if (!o.isMesh || o === door) return; box.setFromObject(o);
     const sx = box.max.x - box.min.x, sz = box.max.z - box.min.z;
     if (box.max.y - oy < .25 || box.min.y - oy > 1.5 || sx > W * .8 || sz > D * .8 || (sx < .12 && sz < .12)) return;
@@ -299,7 +307,7 @@ function enterRoom(world, b) {
   });
   // whoever works here
   const people = [];
-  const st = STAFF[b.kind];
+  const st = V ? null : STAFF[b.kind];
   if (st) {
     const occ = OCCUPATIONS.find(o => o.id === st[0]);
     const npc = world.crowd.makePerson(b.x + st[1], b.z + st[2], { occupation: occ, tpl: null });
@@ -333,15 +341,31 @@ function enterRoom(world, b) {
     x: b.x + (b.kind === 'resid' ? 6 : 2.8),
     z: b.z + (b.kind === 'resid' ? 4.5 : 1.5),
   } : null;
-  world.room = { b, g, W, D, H, oy, cx: b.x, cz: b.z, exit: { x: b.x, z: b.z + D / 2 - 1 }, people, obstacles, bed, fridge };
+  world.room = { b, g, W, D, H, oy, cx: b.x, cz: b.z, exit: { x: b.x, z: b.z + D / 2 - 1 }, people, obstacles, bed: V ? null : bed, fridge: V ? null : fridge };
+  if (V) V.finish(world, world.room);
   game.enterRoom(world.room);
 }
 
 function exitRoom(world, b) {
   const room = world.room; if (!room) return;
+  room.dispose?.();
   for (const npc of room.people) npc.p?.dispose();
   room.g.traverse(o => { if (o.isMesh) { o.geometry.dispose(); for (const m of [].concat(o.material)) { m.map?.dispose(); m.dispose(); } } });
   room.g.removeFromParent();
   world.room = null;
   world.game.exitRoom(b);
+  // people were cleared while you were indoors: fill the street at once so you don't step out into an empty town
+  if (b.door) { world.player.x = b.door.x; world.player.z = b.door.z; world.crowd.spawnInitial(world.player); }
+}
+
+
+// the room for one of the named places (restaurant, car centre, phone shop, goods shop, hotel tower)
+function makeVenue(b) {
+  const v = b.venue, t = v.type;
+  if (t === 'tower') {
+    const T = buildTower(b, v, {});
+    return { W: T.W, D: T.D, H: T.H, noLights: true, noWindows: true, noCeiling: true, obs: [], fill: g => g.add(T.g), finish: (world, room) => { const S = attachTower(T, room, world, world.extras.ui); room.update = dt => { S.tick(dt); }; Object.defineProperty(room, 'spots', { get: () => room.spotsFor(), configurable: true }); room.T = T; world.extras.venueStaff(room, 'tower', v, T); } };
+  }
+  const R = t === 'restaurant' ? buildRestaurant(b, v) : t === 'cars' ? buildCarCentre(b, v) : t === 'phones' ? buildPhoneShop(b, v) : buildGoodsShop(b, v);
+  return { W: R.W, D: R.D, H: R.H, obs: R.B.obs, fill: g => { R.B.build(g); g.userData.R = R; }, finish: (world, room) => { room.R = R; world.extras.venueStaff(room, t, v, R); } };
 }

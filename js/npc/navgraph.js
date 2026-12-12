@@ -1,7 +1,7 @@
 // Walking network for townspeople: nodes on both pavements of every street, plus doors, market stalls and
 // music spots, linked where nothing blocks the way. A* finds paths over it.
 // The country is big, so the graph is built in tiles around where people actually are (ensure()).
-import { roads } from '../roads.js?v=3';
+import { roads } from '../roads.js?v=4';
 import { buildings, stalls, musicSpots, hitsSolid } from '../buildings.js?v=3';
 import { seaAt } from '../geo.js';
 

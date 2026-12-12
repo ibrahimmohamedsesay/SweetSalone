@@ -211,12 +211,17 @@ export class NPC {
     let dx = t.x - this.x, dz = t.z - this.z; const d = Math.hypot(dx, dz) || 1;
     if (this.mode === 'flee') { dx = -dx; dz = -dz; }
     if (this.mode === 'chase' && d < 1.2) { this.speed = 0; return; }
-    const spd = this.mode === 'flee' ? 4.2 : 3.6;
-    this.yaw += wrapAngle(Math.atan2(dx, dz) - this.yaw) * Math.min(1, dt * 8);
-    let r = resolveSolids(this.x + Math.sin(this.yaw) * spd * dt, this.z + Math.cos(this.yaw) * spd * dt, 0.35);
-    r = resolveVehicles(this.world, r.x, r.z, 0.35);
-    if (r.hit) this.yaw += (Math.random() - 0.5) * 1.5;
-    this.speed = Math.hypot(r.x - this.x, r.z - this.z) / Math.max(dt, 1e-4);
+    // officers chasing you run (crimes.js / police.js set chaseSpeed); chasing a pickpocket they jog
+    const spd = this.mode === 'flee' ? 4.2 : (this.chaseSpeed || 3.6), step = spd * dt, want = Math.atan2(dx, dz);
+    const tryDir = a => { const r = resolveSolids(this.x + Math.sin(a) * step, this.z + Math.cos(a) * step, 0.35); return resolveVehicles(this.world, r.x, r.z, 0.35); };
+    const gain = r => Math.hypot(r.x - this.x, r.z - this.z);
+    // head for the target; something in the way (a parked car, a wall): sidestep round it, keeping to one side a moment
+    let dir = this._sideUntil > env.time ? want + this._side : want, r = tryDir(dir);
+    if (gain(r) < step * .5) {
+      for (const off of [.7, -.7, 1.4, -1.4, 2.1, -2.1]) { const r2 = tryDir(want + off); if (gain(r2) > step * .6) { r = r2; dir = want + off; this._side = off; this._sideUntil = env.time + .6; break; } }
+    }
+    this.yaw += wrapAngle(dir - this.yaw) * Math.min(1, dt * 10);
+    this.speed = gain(r) / Math.max(dt, 1e-4);
     this.x = r.x; this.z = r.z;
   }
 
@@ -239,7 +244,17 @@ export class NPC {
     const activityDistance = this._activityTarget ? Math.hypot(this._activityTarget.x - this.x, this._activityTarget.z - this.z) : 0;
     this.running = this.currentActivity === 'work' && activityDistance > 18 && this.traits.punctuality > .35 && this.traits.energy > .45;
     const spd = this.running ? this.walkSpeed * 3.1 : this.walkSpeed * (this.currentActivity === 'sleep' ? 1.3 : this.currentActivity === 'work' ? 1.1 : 1);
-    const desiredYaw = Math.atan2(dx, dz);
+    let desiredYaw = Math.atan2(dx, dz);
+    // look ahead: if a wall, a parked car or a pole is in the way, steer round it and keep to that side for a moment
+    {
+      const blockedAt = a => { const px = this.x + Math.sin(a) * 1.4, pz = this.z + Math.cos(a) * 1.4; const q = resolveSolids(px, pz, 0.4), q2 = resolveVehicles(this.world, q.x, q.z, 0.4); return Math.hypot(q2.x - px, q2.z - pz) > 0.06; };
+      const now = env.time || 0;
+      if (this._avoidUntil > now) desiredYaw += this._avoidOff;
+      else if (d > 1.2 && blockedAt(desiredYaw)) {
+        const first = this._avoidOff >= 0 ? 1 : -1;
+        search: for (const k of [.6, 1.2, 1.9, 2.5]) for (const sg of [first, -first]) if (!blockedAt(desiredYaw + sg * k)) { this._avoidOff = sg * k; this._avoidUntil = now + .9; desiredYaw += this._avoidOff; break search; }
+      }
+    }
     this.yaw += wrapAngle(desiredYaw - this.yaw) * Math.min(1, dt * 8);
 
     let stepX = Math.sin(this.yaw) * spd * dt;

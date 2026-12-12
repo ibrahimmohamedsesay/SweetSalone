@@ -4,22 +4,24 @@ import { buildGeo, HOODS, TOWNS, LANDMARKS, seaAt, urbanAt, inSL, latAt, provinc
 import { buildTextures } from './tex.js';
 import { Renderer, QUALITY } from './render.js';
 import { Terrain, setHeightFn } from './terrain.js';
-import { buildNetwork, buildRoadMeshes, roads, nearestRoad, groundH, surfaceH, roadMeshes, setNight, poles, randomStreetSpot } from './roads.js?v=3';
+import { buildNetwork, buildRoadMeshes, roads, nearestRoad, groundH, surfaceH, roadMeshes, setNight, poles, randomStreetSpot } from './roads.js?v=4';
 import { buildTowns, townMeshes, resolveSolids, hitsSolid, stalls, musicSpots, setTownNight } from './buildings.js?v=3';
 import { Nature } from './nature.js?v=2';
-import { Person, DEF_YOU, DEF_TPL, randomLook } from './people.js?v=3';
-import { Vehicle, Traffic, drive, SPEC } from './vehicles.js?v=4';
-import { Sound } from './audio.js';
-import { initUI, initStudioButtons, readInput, anyOpen, closeAll, toast, say, notify, showDialog, hideDialog, isDialogOpen, updateHUD, studioFrame } from './ui.js?v=8';
-import { createWorld, tickWorld } from './world/index.js?v=11';
-import { Multiplayer } from './multiplayer.js?v=2';
+import { Person, DEF_YOU, DEF_TPL, randomLook } from './people.js';
+import { Vehicle, Traffic, drive, SPEC, capsuleGap } from './vehicles.js?v=5';
+import { initExtras } from './extras/gameplay.js?v=1';
+import { Sound } from './audio.js?v=2';
+import { initUI, initStudioButtons, readInput, anyOpen, closeAll, toast, say, notify, showDialog, hideDialog, isDialogOpen, updateHUD, studioFrame } from './ui.js?v=15';
+import { createWorld, tickWorld } from './world/index.js?v=12';
+import { Multiplayer } from './multiplayer.js?v=4';
 import { createPropertySystem } from './property.js?v=4';
 import { TransportSystem } from './transport.js?v=8';
+import { PoliceSystem } from './police.js';
 import { store, clamp, lerp, sstep, angD, Rng, SpatialHash } from './util.js';
 
 const $ = s => document.querySelector(s);
-const touch = matchMedia('(pointer:coarse)').matches;
-const S = Object.assign({ quality: touch ? 'low' : 'std', time: 'auto', sound: true, vol: .8, mvol: .6, fps: 'off', density: 1, vary: true, money: 300, jobsDone: 0, day: 0, voices: true, autosave: true, live: false, voiceChat: false }, store.get('settings', {}));
+const touch = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 0 && matchMedia('(hover:none)').matches;   // phones and tablets
+const S = Object.assign({ quality: touch ? 'low' : 'std', time: 'auto', sound: true, vol: .8, mvol: .6, fps: 'off', density: 1, vary: true, money: 1000, jobsDone: 0, day: 0, voices: true, autosave: true, live: false, voiceChat: false }, store.get('settings', {}));
 if (!QUALITY[S.quality]) S.quality = 'std';
 const savedYou = store.get('you', {});
 const you = Object.assign({}, DEF_YOU, savedYou);
@@ -55,7 +57,14 @@ G.story = {
 };
 G.startMode = mode => {
   if (G.playing) return;
+  G.fullscreen?.auto();      // phones and tablets: full screen and sideways from the first tap on Play
   G.mode = mode;
+  if (mode === 'load' && S.pos) {            // continue from the last saved spot and time of day
+    if (world.room) { world.onExitBuilding?.(world.room.b); world.interactions.inBuilding = null; world.player.hidden = false; }
+    const r = resolveSolids(S.pos.x, S.pos.z, .4); P.x = r.x; P.z = r.z; P.y = surfaceH(P.x, P.z); P.heading = S.pos.h || 0; cam.yaw = P.heading;
+    if (S.hours != null) G.hours = S.hours;
+    world.player.x = P.x; world.player.z = P.z; world.crowd.clear(); world.crowd.spawnInitial(world.player);
+  }
   if (mode === 'story') G.story.start();
   if (mode === 'live' || mode === 'load' && S.live) { S.live = true; G.multiplayer?.start(); if (S.voiceChat) G.multiplayer?.startVoice(); }
   else { S.live = false; G.multiplayer?.stopVoice(); G.multiplayer?.stop(); }
@@ -63,12 +72,12 @@ G.startMode = mode => {
   $('#title').style.display = 'none'; $('#hud').classList.add('on'); G.playing = true;
   G.sound.start(); G.sound.setEnabled(S.sound);
   G.sound.setVolume(S.vol); G.sound.musicVol = S.mvol;
-  if (mode === 'live') G.save();
-  toast(mode === 'story' ? 'Story mode started — follow the objective panel.' : mode === 'load' ? 'Saved game loaded.' : mode === 'live' ? 'Play live started — other players can see you.' : 'Free play started.', 3200);
+  if (mode === 'live' || mode === 'new') G.save();
+  toast(mode === 'new' ? 'New game — you start with NLe 1,000. Your progress saves automatically.' : mode === 'story' ? 'Story mode started — follow the objective panel.' : mode === 'load' ? 'Saved game loaded.' : mode === 'live' ? 'Play live started — other players can see you.' : 'Free play started.', 3200);
 };
 G.exitToMenu = () => {
-  G.save(); G.playing = false; G.multiplayer?.stop();
-  closeAll(); $('#hud').classList.remove('on'); $('#title').style.display = 'grid';
+  G.save(); G.playing = false; G.multiplayer?.stop(); G.police?.reset();
+  closeAll(); { const lb = $('#loadGame'); if (lb) lb.disabled = false; } $('#hud').classList.remove('on'); $('#title').style.display = 'grid';
   toast('Returned to the start screen.', 1800);
 };
 G.autopilot = { active: false, target: null, label: '', cancel() { this.active = false; this.target = null; this.label = ''; toast('Autopilot cancelled.', 1600); } };
@@ -118,29 +127,40 @@ function mount(v) {
   p.group.updateMatrixWorld(true);
 }
 G.mount = mount;
-G.nearVehicle = () => { let best = null, bd = 3.6; for (const v of [...traffic.parked.values(), ...owned]) { if (v === P.vehicle) continue; const d = Math.hypot(v.x - P.x, v.z - P.z); if (d < bd) { bd = d; best = v; } } return best; };
+G.nearVehicle = () => { let best = null, bd = 3.6; for (const v of [...traffic.parked.values(), ...owned, ...traffic.list.filter(t => t.ai && Math.abs(t.speed) < 2.8 && t.type !== 'poda' && t.type !== 'okada' && t.type !== 'police')]) { if (v === P.vehicle) continue; const d = Math.hypot(v.x - P.x, v.z - P.z); if (d < bd) { bd = d; best = v; } } return best; };
 // what E does right now: the nearest of a vehicle to ride and a person / stall / door to use
 G.context = () => {
   if (!world) return null;
-  if (P.vehicle) return { kind: 'getoff', short: 'Get off', text: '' };
+  if (G.police?.holding) return G.police.context();     // under arrest: E skips the ride to the station
+  if (P.vehicle || G.passenger) return { kind: 'getoff', short: 'Get off', text: '' };
   const it = world.interactions, pr = it.prompt;
   if (world.room) return pr ? { kind: 'interact', short: pr.short, text: pr.text } : null;
   const v = G.nearVehicle(), dv = v ? Math.hypot(v.x - P.x, v.z - P.z) : 1e9;
   const di = it.current ? (it.current.dist ?? 0) : 1e9;
   if (pr && di <= dv) return { kind: 'interact', short: pr.short, text: pr.text };
+  const rd = G.multiplayer?.nearDriver();
+  if (rd && (!v || rd.d < dv)) return { kind: 'vehicle', short: 'Ride along', text: `ride along with ${rd.name}` };
   if (v) return { kind: 'vehicle', v, short: 'Ride', text: `ride the ${v.spec.name}` };
   return null;
 };
 G.act = () => {
   if (!G.playing || anyOpen() || isDialogOpen()) return; G.sound.start();
+  if (G.police?.holding) { G.police.skip(); return; }
   const c = G.context();
-  if (c && c.kind === 'interact') { world.interactions.interact(world.player, world.crowd, G.sound); return; }
+  if (c && c.kind === 'interact') {
+    if (world.interactions.current?.kind === 'building' && G.police?.blocksDoors()) { toast('The police are right behind you. Lose them first.', 2200); return; }
+    world.interactions.interact(world.player, world.crowd, G.sound); return;
+  }
   G.ride();
 };
 G.ride = () => {
-  if (!G.playing || anyOpen() || isDialogOpen() || world.room) return; G.sound.start();
+  if (!G.playing || anyOpen() || isDialogOpen() || world.room || G.police?.holding) return; G.sound.start();
+  if (G.passenger) { G.multiplayer.leave(); return; }
   if (!P.vehicle) {
+    const rd = G.multiplayer?.nearDriver(), nv = G.nearVehicle();
+    if (rd && (!nv || rd.d < Math.hypot(nv.x - P.x, nv.z - P.z))) { G.multiplayer.board(rd.id); return; }
     const v = G.nearVehicle(); if (!v) return;
+    if (v.ai && !world.extras.carjack(v)) return;
     P.vehicle = v; v.keep = true; if (!owned.includes(v)) owned.push(v); if (owned.length > 6) { const old = owned.shift(); if (old !== v && !traffic.parked.has(old.parkedKey)) old.dispose(); }
     mount(v); cam.off = 0; soundAt('door', v.x, v.z); world.radio.setOutput(true); toast(`On the ${v.spec.name}${v.type === 'okada' || v.type === 'keke' ? ' — passengers can wave you down' : ''} · R for the radio`, 1800);
   } else {
@@ -151,14 +171,16 @@ G.ride = () => {
     const r = resolveSolids(x, z, .35); P.x = r.x; P.z = r.z; P.y = surfaceH(P.x, P.z); P.heading = v.heading; P.vehicle = null; cam.yaw = v.heading + cam.off; soundAt('door', v.x, v.z); world.radio.setOutput(false);
   }
 };
-G.horn = () => { if (!P.vehicle) return; G.sound.start(); G.sound.oneShot('horn', 1, 0, P.vehicle.type); for (const n of world.crowd.list) if (n.p && Math.hypot(n.x - P.x, n.z - P.z) < 14 && Math.random() < .4) say(n, ['Wetin?', 'A de kam!', 'Eh, padi!', 'Cool down!'][Math.floor(Math.random() * 4)]); };
+G.horn = () => { if (!P.vehicle || G.police?.holding) return; G.sound.start(); G.sound.oneShot('horn', 1, 0, P.vehicle.type); for (const n of world.crowd.list) if (n.p && Math.hypot(n.x - P.x, n.z - P.z) < 14 && Math.random() < .4) say(n, ['Wetin?', 'A de kam!', 'Eh, padi!', 'Cool down!'][Math.floor(Math.random() * 4)]); };
 G.toggleRadio = () => {
+  if (G.police?.holding) return;
   if (!P.vehicle) { toast('The radio works in a vehicle'); return; } G.sound.start();
   const r = world.radio, last = r.stations.length - 1;
   if (!r.on) { r.toggle(); r.setOutput(true); } else if (r.stationIdx === last) { r.toggle(); r.stationIdx = 0; toast('Radio off', 1300); return; } else r.cycleStation();
   const st = r.station; toast(`Radio: ${st.name} · ${st.freq} FM (${st.genre}) — R for the next station`, 2200);
 };
 
+const FOOT = { len: .5, wid: .6 };
 function updateFoot(dt, inp) {
   if (world?.room) return updateIndoor(dt, inp);
   const p = P.person, m = Math.min(1, Math.hypot(inp.x, inp.y));
@@ -173,8 +195,8 @@ function updateFoot(dt, inp) {
       for (const po of nearPoles(r.x, r.z)) { const dx = r.x - po.x, dz = r.z - po.z, d = Math.hypot(dx, dz), mm = po.r + .3; if (d < mm) { r.x = po.x + dx / d * mm; r.z = po.z + dz / d * mm; } }
       for (const v of [...traffic.all(), ...owned]) {
         if (v === P.vehicle) continue;
-        const dx = r.x - v.x, dz = r.z - v.z, d = Math.hypot(dx, dz), pad = (v.spec?.rad || 1.6) + .35;
-        if (d < pad && d > .001) { r.x = v.x + dx / d * pad; r.z = v.z + dz / d * pad; }
+        if (!v.spec || Math.abs(v.x - r.x) > 8 || Math.abs(v.z - r.z) > 8) continue;
+        const g = capsuleGap(r.x, r.z, 0, FOOT, v.x, v.z, v.heading, v.spec); if (g.d < g.min) { r.x += g.nx * (g.min - g.d); r.z += g.nz * (g.min - g.d); }
       }
       P.x = r.x; P.z = r.z;
     }
@@ -184,7 +206,7 @@ function updateFoot(dt, inp) {
   const g = surfaceH(P.x, P.z);
   if (inp.jump && P.y <= g + .02) P.vy = 4.2;
   P.vy -= 13 * dt; P.y += P.vy * dt; if (P.y < g) { P.y = g; P.vy = 0; }
-  p.pose(speed > .1 ? 'walk' : 'idle', dt, speed); p.group.position.set(P.x, P.y, P.z); p.group.rotation.y = P.heading;
+  p.pose(G.punchT > 0 ? 'punch' : speed > .1 ? 'walk' : 'idle', dt, speed); p.group.position.set(P.x, P.y, P.z); p.group.rotation.y = P.heading;
 }
 
 function applyAutopilot(inp) {
@@ -197,8 +219,13 @@ function applyAutopilot(inp) {
 
 // ---------- inside a building ----------
 function updateIndoor(dt, inp) {
-  const room = world.room, p = P.person, m = Math.min(1, Math.hypot(inp.x, inp.y));
+  const room = world.room, p = P.person, m = Math.min(1, Math.hypot(inp.x, inp.y)), cu = room.custom;
   let speed = 0;
+  if (room.seated) {
+    if (m > .6 || inp.jump) { room.seated = null; world.extras?.stoodUp?.(); }
+    else { const sd = room.seated; P.x = sd.x; P.z = sd.z; P.heading = sd.face; P.y = room.oy + .1; p.pose('sit', dt, 0); p.group.position.set(P.x, P.y, P.z); p.group.rotation.y = P.heading; return; }
+  }
+  if (cu?.locked()) { cu.post(P); p.pose('idle', dt, 0); p.group.position.set(P.x, P.y, P.z); return; }
   if (m > .08) {
     const fx = Math.sin(cam.yaw), fz = Math.cos(cam.yaw), rx = -fz, rz = fx, mx = fx * inp.y + rx * inp.x, mz = fz * inp.y + rz * inp.x, l = Math.hypot(mx, mz) || 1;
     P.heading += angD(P.heading, Math.atan2(mx, mz)) * clamp(dt * 12, 0, 1);
@@ -218,7 +245,7 @@ function updateIndoor(dt, inp) {
     if (G.clock - cam.lastDrag > 1.2 && inp.y > .2) cam.yaw += angD(cam.yaw, P.heading) * clamp(dt * 1.2 * m, 0, 1);
     P.stepT += dt * speed * .9; if (P.stepT > 1) { P.stepT = 0; G.sound.oneShot('step', .45); }
   }
-  P.y = room.oy + .1; P.vy = 0;
+  if (cu) cu.post(P); else P.y = room.oy + .1; P.vy = 0;
   p.pose(speed > .1 ? 'walk' : 'idle', dt, speed); p.group.position.set(P.x, P.y, P.z); p.group.rotation.y = P.heading;
 }
 G.enterRoom = room => { P.x = room.cx; P.z = room.cz + room.D / 2 - 1.6; P.y = room.oy + .1; P.heading = Math.PI; cam.yaw = Math.PI; cam.pitch = .2; R.camera.userData.init = 0; R.indoor = true; G.sound.oneShot('door', .6); };
@@ -226,7 +253,7 @@ G.exitRoom = b => { const r = resolveSolids(b.door.x, b.door.z, .4); P.x = r.x; 
 G.leaveRoom = () => { if (world?.room) world.player.exitRequested = true; };
 G.skipHours = h => { if (S.time !== 'auto') return; G.hours += h; while (G.hours >= 24) { G.hours -= 24; S.day = (S.day || 0) + 1; } G.dirty = true; };
 
-const ctxV = { nearPoles, otherVehicles: v => traffic.list.filter(o => o !== v && Math.abs(o.x - v.x) < 12 && Math.abs(o.z - v.z) < 12).concat([...traffic.parked.values(), ...owned].filter(o => o !== v && Math.abs(o.x - v.x) < 8 && Math.abs(o.z - v.z) < 8)), warn, crash: (v, sp) => { cam.shake = Math.min(.6, sp / 30); soundAt('crash', v.x, v.z); world?.onCrash(v, sp); } };
+const ctxV = { nearPoles, otherVehicles: v => traffic.list.filter(o => o !== v && Math.abs(o.x - v.x) < 12 && Math.abs(o.z - v.z) < 12).concat([...traffic.parked.values(), ...owned].filter(o => o !== v && Math.abs(o.x - v.x) < 8 && Math.abs(o.z - v.z) < 8), G.police ? G.police.near(v.x, v.z, 12).filter(o => o !== v) : []), warn, bump: (v, o, rel) => world?.extras?.bump(v, o, rel), crash: (v, sp) => { cam.shake = Math.min(.6, sp / 30); soundAt('crash', v.x, v.z); world?.onCrash(v, sp); } };
 function updateDrive(dt, inp) {
   const v = P.vehicle; drive(v, { x: inp.x, y: inp.y, brake: inp.brake, boost: inp.run }, dt, ctxV);
   P.x = v.x; P.z = v.z; P.y = v.y; P.heading = v.heading; P.person.pose(v.spec.rider, dt);
@@ -249,7 +276,7 @@ function updateIndoorCamera(dt) {
   const fx = Math.sin(cam.yaw), fz = Math.cos(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
   look.set(fc.x, P.y + th, fc.z);
   let x = fc.x - fx * dist * cp, z = fc.z - fz * dist * cp, y = P.y + th + dist * sp + .2;
-  x = clamp(x, room.cx - room.W / 2 + .25, room.cx + room.W / 2 - .25); z = clamp(z, room.cz - room.D / 2 + .25, room.cz + room.D / 2 - .25); y = clamp(y, room.oy + .6, room.oy + room.H - .3);
+  x = clamp(x, room.cx - room.W / 2 + .25, room.cx + room.W / 2 - .25); z = clamp(z, room.cz - room.D / 2 + .25, room.cz + room.D / 2 - .25); y = clamp(y, room.oy + (room.camY || 0) + .6, room.oy + (room.camY || 0) + (room.levelH || room.H) - .3);
   camPos.set(x, y, z); const C = R.camera; if (!C.userData.init) { C.position.copy(camPos); C.userData.init = 1; } else C.position.lerp(camPos, clamp(dt * 10, 0, 1));
   C.lookAt(look);
   if (Math.abs(C.fov - 64) > .1) { C.fov = lerp(C.fov, 64, clamp(dt * 3, 0, 1)); C.updateProjectionMatrix(); }
@@ -369,6 +396,7 @@ G.jobs = {
 G.travel = (p) => {
   if (G.job) { toast('Finish or cancel your job first'); return; }
   if (world.room) { toast('Leave the building first'); return; }
+  if (G.police?.holding || world.crimes.wantedStars > 0) { toast("You can't travel while the police are after you"); return; }
   const s = randomStreetSpot(p.x, p.z, 0, 90, rng) || { x: p.x, z: p.z };
   if (P.vehicle) { const v = P.vehicle; const q = nearestRoad(s.x, s.z); const x = q ? q.r.x[q.i] : s.x, z = q ? q.r.z[q.i] : s.z; v.x = x; v.z = z; v.speed = 0; if (q) v.heading = Math.atan2(q.tx, q.tz); v.place(0); P.x = v.x; P.z = v.z; }
   else { const r = resolveSolids(s.x, s.z, .4); P.x = r.x; P.z = r.z; P.y = surfaceH(P.x, P.z); }
@@ -376,13 +404,26 @@ G.travel = (p) => {
   terrain.update(P.x, P.z, 0, true); nature.update(P.x, P.z, true); R.camera.userData.init = 0; traffic.updateParked(P);
   world.player.x = P.x; world.player.z = P.z; world.crowd.spawnInitial(world.player); traffic.fill(P); closeAll(); toast(`Welcome to ${p.name}`);
 };
+// after a jump across the map (the police skipping a long ride to the station): new streets, people and traffic
+G.refreshWorld = () => {
+  world.crowd.clear(); for (const v of traffic.list) traffic.drop(v); traffic.list.length = 0; cullT = 0;
+  terrain.update(P.x, P.z, 0, true); nature.update(P.x, P.z, true); R.camera.userData.init = 0; traffic.updateParked(P);
+  world.player.x = P.x; world.player.z = P.z; world.crowd.spawnInitial(world.player); traffic.fill(P);
+};
 
 // ---------- quality, saving ----------
 G.applyQuality = () => { G.Q = QUALITY[S.quality]; R.apply(S.quality); terrain.setQuality(G.Q); terrain.rebuildAll(); terrain.update(P.x, P.z, 0, true); nature.Q = G.Q; nature.update(P.x, P.z, true); nature.grassCenter.set(1e9, 1e9); world.crowd.clear(); world.crowd.spawnInitial(world.player); };
-G.save = () => { if (world) S.stats = world.stats.toJSON(); store.set('settings', S); store.set('you', you); store.set('tpl', TPL); G.dirty = false; G.savedAt = G.clock; };
+const PROGRESS_KEYS = ['money', 'jobsDone', 'day', 'properties', 'ownedHomes', 'homeStorage', 'stats', 'markers', 'phone', 'bag', 'drinks', 'cars', 'hp', 'pos', 'hours', 'saveAt', 'storyMode', 'owned'];
+G.newGame = () => {                          // wipe progress, keep settings, then reload so every system starts clean
+  const st = store.get('settings', {}); for (const k of PROGRESS_KEYS) delete st[k];
+  st.money = 1000; store.set('settings', st); store.set('autostart', 'new'); location.reload();
+};
+G.save = () => { if (world) S.stats = world.stats.toJSON();
+  if (G.playing && !G.lapse && Number.isFinite(P.x)) { const dr = world?.room?.b?.door, sx = dr ? dr.x : P.x, sz = dr ? dr.z : P.z; S.pos = { x: Math.round(sx * 10) / 10, z: Math.round(sz * 10) / 10, h: dr ? (world.room.b.th ?? P.heading) : P.heading }; S.hours = G.hours; S.saveAt = Date.now(); } store.set('settings', S); store.set('you', you); store.set('tpl', TPL); G.dirty = false; G.savedAt = G.clock; if (G.playing) { const e = document.getElementById('saved'); if (e) { e.classList.add('on'); clearTimeout(G._sv); G._sv = setTimeout(() => e.classList.remove('on'), 1400); } } };
 
 // ---------- time and environment ----------
 function updateTime(dt) {
+  if (G.lapse) { G.lapse.step(dt); return; }
   if (S.time === 'auto') { G.hours += dt / 60; if (G.hours >= 24) { G.hours -= 24; S.day = (S.day || 0) + 1; G.dirty = true; } }
   else G.hours = S.time === 'day' ? 10.5 : 21.5;
 }
@@ -396,7 +437,7 @@ function updateEnv(dt, inp) {
     let tn = 0; for (const v of traffic.list) { const d = Math.hypot(v.x - P.x, v.z - P.z); if (d < 60) tn += (1 - d / 60) * clamp(v.speed / 10, .2, 1); } env.trafficNear = clamp(tn, 0, 1);
   }
   if (world?.room) { const k = world.room.b.kind; env.city *= .25; env.trafficNear *= .15; env.market *= .2; env.coast *= .2; env.forest *= .2; env.musicNear = k === 'bar' ? 1 : env.musicNear * .2; }
-  env.night = R.nightK; const v = P.vehicle; env.speed = v ? Math.abs(v.speed) : 0; env.vtype = v ? v.type : null; env.throttle = v ? Math.max(0, inp.y) : 0; env.inCar = !!v;
+  env.night = R.nightK; const v = P.vehicle; env.speed = v ? Math.abs(v.speed) : 0; env.vtype = v ? v.type : null; env.throttle = v ? (G.police?.holding ? .3 : Math.max(0, inp.y)) : 0; env.inCar = !!v;
   G.sound.update(env, dt);
 }
 
@@ -421,20 +462,23 @@ function frame(t) {
   if (isDialogOpen()) { inp.x = inp.y = 0; inp.run = inp.jump = false; }
   if (!open) {
     G.clock += dt; updateTime(dt);
-    if (P.vehicle) {
+    if (G.police?.holding) G.police.updatePlayer(dt);    // under arrest: the police walk you, and drive you to the station
+    else if (G.passenger) { /* riding along with a live player: the multiplayer code moves you */ }
+    else if (P.vehicle) {
       if (G.transport?.active) G.transport.update(dt); else updateDrive(dt, inp);
     } else {
       applyAutopilot(inp); updateFoot(dt, inp);
     }
-    traffic.update(dt, P); tickWorld(world, dt, inp); G.jobs.update(dt); G.story.update();
+    traffic.update(dt, P); G.police?.update(dt); tickWorld(world, dt, inp); world.room?.update?.(dt); world.extras?.update(dt, inp); G.jobs.update(dt); G.story.update();
     if (!G.transport?.active) G.transport?.update(dt);
   }
   G.multiplayer?.update(dt);
-  updateCamera(dt);
+  updateCamera(dt); G.camHook?.(dt);
   terrain.update(P.x, P.z, 1); nature.update(P.x, P.z); nature.updateGrass(P.x, P.z); terrain.tick(dt, G.clock); nature.tick(G.clock);
   R.updateSky(G.hours, new THREE.Vector3(P.x, P.y, P.z), G.clock); setNight(R.nightK); setTownNight(R.nightK);
   cullT -= dt; if (cullT <= 0) { cullT = .3; cull(); }
-  traffic.updateWheels(P, owned); if (marker.visible) marker.children[0].material.opacity = .22 + .1 * Math.sin(t * .004);
+  { const nk = R.nightK; for (const v of [...traffic.all(), ...owned]) { if (!v.group.visible && v !== P.vehicle) continue; const dd = Math.hypot(v.x - P.x, v.z - P.z); if (nk > .12 && dd < 170 || v.lampG?.visible) v.lamps(dd < 170 ? nk : 0); } }
+  traffic.updateWheels(P, G.multiplayer ? owned.concat(G.multiplayer.remoteVehicles()) : owned); if (marker.visible) marker.children[0].material.opacity = .22 + .1 * Math.sin(t * .004);
   updateEnv(dt, inp); updateHUD(dt); R.r.info.reset();
   if (S.autosave && G.clock - (G.savedAt || 0) > 30) G.save();
   else if (G.dirty && G.clock - (G.savedAt || 0) > 4) G.save();
@@ -472,7 +516,10 @@ async function boot() {
     world = createWorld(G); G.world = world; G.crowd = world.crowd;
     G.property = createPropertySystem(G);
     G.transport = new TransportSystem(G);
+    G.police = new PoliceSystem(G, { traffic, owned, nearPoles, soundAt });
     G.multiplayer = new Multiplayer(G);
+    G.spawnOwnedCar = (type, x, z, h) => { const v = new Vehicle(R.scene, type, x, z, h, new Rng(Date.now() % 1e6)); v.keep = true; owned.push(v); if (owned.length > 6) { const old = owned.shift(); if (old !== v && !traffic.parked.has(old.parkedKey)) old.dispose(); } return v; };
+    world.extras = initExtras(G, world, { traffic, owned, P, cam, R, THREE });
     if (q) { const cx = lerp(q.r.x[q.i], q.r.x[q.i + 1], q.t), cz = lerp(q.r.z[q.i], q.r.z[q.i + 1], q.t), dx = cx - P.x, dz = cz - P.z, dl = Math.hypot(dx, dz) || 1, step = Math.min(2.4, dl - .5), bx = P.x + dx / dl * step + q.tx * 1.2, bz = P.z + dz / dl * step + q.tz * 1.2; const v = new Vehicle(R.scene, 'okada', bx, bz, Math.atan2(q.tx, q.tz), rng, ['#c0392b', '#e5e7e9']); v.keep = true; owned.push(v); }
     G.rebuildPlayer(); makeMarker();
     const ownedHomes = S.ownedHomes || [];
@@ -487,13 +534,14 @@ async function boot() {
     await step('Ready. Kushɛ!', 1);
     if (slideTimer) clearInterval(slideTimer);
     $('#loader').classList.remove('on'); $('#title').style.display = 'grid';
-    const b = $('#play'); b.disabled = false; b.textContent = 'Play'; b.focus();
-    window.__salone = { G, P, R, roads, traffic, crowd: world.crowd, world, terrain, nature, HOODS, LANDMARKS, TOWNS, owned, frames: () => frames };
+    const b = $('#play'); b.disabled = false; b.textContent = 'Play'; b.focus(); if (store.get('autostart', null) === 'new') { store.set('autostart', null); setTimeout(() => G.startMode('new'), 50); }
+    window.__salone = { G, P, R, roads, traffic, crowd: world.crowd, world, terrain, nature, HOODS, LANDMARKS, TOWNS, owned, police: G.police, frames: () => frames };
   } catch (err) { st.textContent = /webgl/i.test(err.message) ? 'This browser has 3D graphics (WebGL) switched off. Try Chrome, or turn on hardware acceleration in your browser settings.' : 'Something went wrong while building the map: ' + err.message; $('#play').textContent = 'Not loaded'; console.error(err); }
 }
 function trafficCtx() { return { cap: () => G.Q.traffic, people: () => (world ? world.crowd.list : []), sound: (k, x, z, vt) => soundAt(k, x, z, vt), makeRider: (r) => { const L = randomLook(r, { fem: false, head: 'cap' }); return new Person(L, { atlas: 256, cast: !!G.Q.shadow }); }, parkedDensity: () => G.Q.parked } ; }
 $('#play').addEventListener('click', () => G.startMode('free'));
-document.addEventListener('visibilitychange', () => { if (document.hidden && G.dirty) G.save(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && G.playing) G.save(); });
+addEventListener('pagehide', () => { if (G.playing) G.save(); });
 let resolveIntro;
 const introDone = new Promise(r => resolveIntro = r);
 let slideTimer = null, slideIndex = 0;

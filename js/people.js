@@ -253,6 +253,9 @@ export class Person {
   dispose() { this.group.removeFromParent(); this.mesh.geometry.dispose(); this.tex.dispose(); this.mat.dispose(); if (this.load) this.load.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); }
   pose(state, dt, speed = 0) {
     const B = this.bones, b = this.base; this.state = state;
+    // arrested (police.js): stand, walk or sit with the hands cuffed behind the back
+    const cuffed = state === 'cuffed' || state === 'cuffwalk' || state === 'cuffsit';
+    if (state === 'cuffwalk') state = 'walk'; else if (state === 'cuffsit') state = 'sit';
     for (const k in B) B[k].rotation.set(0, 0, 0);
     B.hips.position.copy(b.hips);
     const run = speed > 4.5, A = state === 'walk' ? clamp(.25 + speed * .11, .25, run ? .85 : .55) : 0;
@@ -279,8 +282,17 @@ export class Person {
       if (state === 'talk') { B.faR.rotation.x = -1.1 + Math.sin(this.phase * 4) * .25; B.uaR.rotation.x = -.35; B.uaR.rotation.z = -.25; B.head.rotation.x = Math.sin(this.phase * 3) * .05; }
       if (state === 'wave') { B.uaR.rotation.z = -2.5; B.faR.rotation.z = Math.sin(this.phase * 9) * .5; }
       if (state === 'dodge') { B.uaL.rotation.z = 1.3; B.uaR.rotation.z = -1.3; B.spine.rotation.x = -.2; }
+      if (state === 'punch') { B.uaR.rotation.x = -1.55; B.faR.rotation.x = -.15; B.uaL.rotation.x = -.9; B.faL.rotation.x = -1.5; B.spine.rotation.y = .35; B.spine.rotation.x = .12; }
+      if (state === 'fight') { B.uaL.rotation.x = -.9; B.faL.rotation.x = -1.5; B.uaR.rotation.x = -.8; B.faR.rotation.x = -1.6; B.spine.rotation.x = .14; B.thL.rotation.x = -.15; B.thR.rotation.x = .2; }
+      if (state === 'hurt') { B.spine.rotation.x = .5; B.head.rotation.x = .45; B.uaL.rotation.z = 1.0; B.uaR.rotation.z = -1.0; B.thL.rotation.x = -.3; }
     }
     if (this.load) { B.uaR.rotation.z = -2.6; B.uaR.rotation.x = -.1; B.faR.rotation.z = 1.05; B.faR.rotation.x = 0; }
+    if (cuffed) {
+      B.uaL.rotation.set(.5, 0, -.12); B.uaR.rotation.set(.5, 0, .12);
+      B.faL.rotation.set(-.35, 0, -1.25); B.faR.rotation.set(-.35, 0, 1.25);
+      B.head.rotation.x = .2; B.spine.rotation.x = state === 'walk' ? .1 : .06;
+      if (state === 'sit') { B.shL.rotation.x = B.shR.rotation.x = .25; }   // on the floor of the pickup: legs out in front
+    }
   }
 }
 

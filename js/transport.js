@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { Vehicle } from './vehicles.js?v=3';
+import { Vehicle } from './vehicles.js?v=5';
 import { HOODS, TOWNS, LANDMARKS } from './geo.js';
-import { roads, nearestRoad, randomStreetSpot, surfaceH } from './roads.js?v=3';
+import { roads, nearestRoad, randomStreetSpot, surfaceH } from './roads.js?v=4';
 import { Rng, clamp } from './util.js';
 
 const DEST = [...HOODS, ...TOWNS, ...LANDMARKS]
@@ -104,6 +104,7 @@ export class TransportSystem {
 
   book(mode, destination) {
     if (!destination || this.active) { this.game.ui.notify(this.active ? 'Finish or cancel your current ride first.' : 'Choose a destination.', 'warn'); return false; }
+    if ((this.game.world?.crimes?.wantedStars || 0) > 0 || this.game.police?.holding) { this.game.ui.notify('No driver will take you while the police are after you.', 'warn'); return false; }
     const P = this.game.P, d = Math.hypot(destination.x - P.x, destination.z - P.z);
     const fare = this.fare(mode, d);
     if (this.game.S.money < fare) { this.game.ui.notify(`You need NLe ${fare} for this ride.`, 'warn'); return false; }

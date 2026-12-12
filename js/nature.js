@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import * as BGU from 'three/addons/utils/BufferGeometryUtils.js';
 import { TEX } from './tex.js';
 import { WORLD, seaAt, riverAt, urbanAt, latAt, inSL, terrainH } from './geo.js';
-import { nearestRoad, groundH } from './roads.js?v=3';
+import { nearestRoad, groundH } from './roads.js?v=4';
 import { hitsSolid } from './buildings.js?v=3';
 import { Rng, h2, fbm, vn, clamp, sstep } from './util.js';
 import { CH } from './terrain.js';

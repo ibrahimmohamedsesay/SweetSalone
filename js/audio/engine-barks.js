@@ -81,7 +81,7 @@ export class EngineBarks {
       : STREET_CALLS[Math.floor(Math.random() * STREET_CALLS.length)];
     const pan = this._pan(v.x, v.z, player);
     const gain = Math.max(0.05, 1 - dist / this.maxDistance) * this.volumeScale;
-    const pitch = v.type === 'poda_poda' || v.type === 'poda' ? 175 + Math.random() * 40 : 130 + Math.random() * 30;
+    const pitch = v.type === 'poda_poda' || v.type === 'poda' ? 118 + Math.random() * 28 : 104 + Math.random() * 30;
     speak(this.sound, phrase, { kind: 'male', pitch, pan, gain, speed: 1.05 + Math.random() * 0.15 });
     if (this.world.onBarkShout) this.world.onBarkShout({ vehicle: v.id, phrase, x: v.x, z: v.z, v });
   }

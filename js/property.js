@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { addSolid } from './buildings.js?v=3';
-import { randomStreetSpot, nearestRoad, surfaceH } from './roads.js?v=3';
+import { randomStreetSpot, nearestRoad, surfaceH } from './roads.js?v=4';
 import { textTex } from './tex.js';
 import { Rng, clamp } from './util.js';
 

@@ -1,13 +1,13 @@
 // The crowd: keeps the streets around you populated with townspeople who have names, jobs, homes and routines.
 // Close up (within a few dozen metres) each person is a full 3D character with a face; further out they are
 // drawn by the light crowd layer in render.js; far away they are dropped and new people come out of doors.
-import { NPC } from './npc.js?v=4';
+import { NPC } from './npc.js?v=5';
 import { navgraph } from './navgraph.js?v=3';
 import { generateLine } from './dialogue.js';
 import { speak } from './voice.js';
 import { speakText, canUseWebSpeech } from './speech.js';
 import { seaAt, nearestHood } from '../geo.js';
-import { surfaceH } from '../roads.js?v=3';
+import { surfaceH } from '../roads.js?v=4';
 import { buildings, stalls } from '../buildings.js?v=3';
 import { OCCUPATIONS, pickOccupation, wageFor } from './occupations.js';
 import { generateAppearance, assignVoiceProfile } from './appearance.js';
@@ -190,12 +190,15 @@ export class CrowdManager {
     else if (npc.greetUntil > env.time) state = 'wave';
     else if (npc.speaking && npc.speaking.until > env.time) state = 'talk';
     else if (nearStall && !npc.look.load) state = 'sit';
-    npc.p.pose(state, dt, speed);
+    if (npc.fightPose && npc.fightPoseUntil > env.time) state = npc.fightPose;
+    npc.p.pose(npc.downed ? 'idle' : state, dt, npc.downed ? 0 : speed);
     if (state !== 'walk' && state !== 'dodge') npc.p.bones.head.rotation.y += npc.headYaw;
     npc.y = lerp(npc.y || surfaceH(npc.x, npc.z), surfaceH(npc.x, npc.z), clamp(dt * 12, 0, 1));
     npc.p.group.position.set(npc.x, npc.y, npc.z);
     npc.h = npc.h === undefined ? npc.yaw : npc.h + angD(npc.h, npc.yaw) * clamp(dt * 10, 0, 1);
     npc.p.group.rotation.y = npc.h;
+    if (npc.downed) { npc.p.group.rotation.order = 'YXZ'; npc.p.group.rotation.x = -Math.PI / 2; npc.p.group.position.y = npc.y + .22; }
+    else if (npc.p.group.rotation.x) { npc.p.group.rotation.x = 0; }
   }
 
   _neighborsWithin(npc, radius) {
@@ -265,12 +268,12 @@ export class CrowdManager {
         pitch: Math.max(.5, Math.min(1.6, (speaker.appearance?.voicePitch || 130) / 130)),
         rate: speaker.appearance?.voiceRate || .95,
         volume: speaker.appearance?.voiceVolume || .65,
-        voiceIndex: speaker.appearance?.voiceIndex,
+        voiceIndex: speaker.appearance?.voiceIndex, vp: speaker.appearance?.vp, gender: speaker.appearance?.gender, ambient: true,
       });
     } else {
       speak(env.sound, line, {
         kind: speaker.appearance?.voiceKind || (Math.random() < 0.5 ? 'male' : 'female'),
-        pitch: speaker.appearance?.voicePitch,
+        pitch: speaker.appearance?.voicePitch, vp: speaker.appearance?.vp,
         pan: this._panTo(speaker, env.player),
         gain: 0.35 * clamp(1 - Math.hypot(speaker.x - env.player.x, speaker.z - env.player.z) / 22, 0.2, 1),
       });

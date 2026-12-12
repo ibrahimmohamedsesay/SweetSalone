@@ -8,9 +8,9 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { clamp, lerp, sstep } from './util.js';
 
 export const QUALITY = {
-  low: { pr: 1, shadow: 0, post: false, chunkRes: 22, chunkR: 640, view: 1700, fogD: 1 / 1300, npc: 16, traffic: 14, parked: .65, trees: .4, grass: 0, bloom: 0, envEvery: 2 },
-  std: { pr: Math.min(devicePixelRatio, 1.5), shadow: 1024, post: true, chunkRes: 36, chunkR: 900, view: 2600, fogD: 1 / 2300, npc: 32, traffic: 28, parked: 1, trees: .75, grass: .5, bloom: .22, envEvery: .5 },
-  high: { pr: Math.min(devicePixelRatio, 2), shadow: 2048, post: true, chunkRes: 48, chunkR: 1150, view: 3600, fogD: 1 / 3000, npc: 52, traffic: 42, parked: 1, trees: 1, grass: 1, bloom: .25, envEvery: .25 },
+  low: { pr: 1, shadow: 0, post: false, chunkRes: 22, chunkR: 640, view: 1700, fogD: 1 / 1300, npc: 16, traffic: 24, parked: .85, trees: .4, grass: 0, bloom: 0, envEvery: 2 },
+  std: { pr: Math.min(devicePixelRatio, 1.5), shadow: 1024, post: true, chunkRes: 36, chunkR: 900, view: 2600, fogD: 1 / 2300, npc: 32, traffic: 48, parked: 1.3, trees: .75, grass: .5, bloom: .22, envEvery: .5 },
+  high: { pr: Math.min(devicePixelRatio, 2), shadow: 2048, post: true, chunkRes: 48, chunkR: 1150, view: 3600, fogD: 1 / 3000, npc: 52, traffic: 68, parked: 1.5, trees: 1, grass: 1, bloom: .25, envEvery: .25 },
 };
 
 const GradeShader = {

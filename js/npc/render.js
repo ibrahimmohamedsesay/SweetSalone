@@ -3,7 +3,7 @@
 // look busy into the distance without the cost of full characters.
 import * as THREE from 'three';
 import { buildFaceAtlas, makeFaceMaterial } from './faces.js';
-import { surfaceH } from '../roads.js?v=3';
+import { surfaceH } from '../roads.js?v=4';
 
 const MAX = 300;
 
