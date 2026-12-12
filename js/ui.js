@@ -82,7 +82,13 @@ function initPhone() {
   const now = () => document.fullscreenElement || document.webkitFullscreenElement;
   const can = !!req && document.fullscreenEnabled !== false && document.webkitFullscreenEnabled !== false;
   body.classList.toggle('canfs', can);
-  const mark = () => { const on = !!now(); body.classList.toggle('fs', on); const b = $('#fullBtn'); if (b) b.textContent = on ? 'Exit full screen' : 'Full screen'; };
+  const mark = () => {
+    const on = !!now(), label = on ? 'Exit full screen' : 'Full screen';
+    body.classList.toggle('fs', on);
+    const b = $('#fullBtn'), menu = $('#menuFull');
+    if (b) b.textContent = label;
+    if (menu) { menu.setAttribute('aria-label', label); menu.title = label; const span = menu.querySelector('span'); if (span) span.textContent = label; }
+  };
   // upright phone: ask to turn it sideways (the game waits behind the message) unless you chose to play upright
   const layoutNow = () => {
     const land = isLand();
@@ -93,15 +99,24 @@ function initPhone() {
   G.fullscreen = {
     can,
     async enter(quiet) {
-      if (!can || now()) return;
+      if (now()) return true;
+      if (!can) {
+        if (!quiet) toast('This browser cannot hide its address bar. Add DI KONTRI to Home Screen for full screen.', 4200);
+        return false;
+      }
       try { await req.call(el, { navigationUI: 'hide' }); }
-      catch (err) { if (!quiet) toast('This browser did not allow full screen here.', 2600); return; }
+      catch (err) { if (!quiet) toast('This browser did not allow full screen here.', 2600); return false; }
       try { await screen.orientation?.lock?.('landscape'); } catch (err) { /* turning the phone by hand works too */ }
+      return true;
     },
     exit() { try { screen.orientation?.unlock?.(); } catch (err) { /* nothing locked */ } if (now()) exit?.call(document); },
     toggle() { if (now()) this.exit(); else this.enter(false); },
     // pressing Play on a phone or tablet: full screen and sideways straight away (Settings can turn this off)
-    auto() { if (G.touch && G.S.autoFull !== false) this.enter(true); },
+    async auto() {
+      if (!G.touch || G.S.autoFull === false) return;
+      if (can) await this.enter(true);
+      else { try { await screen.orientation?.lock?.('landscape'); } catch (err) { /* the browser may not allow orientation locking */ } }
+    },
   };
   for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => { mark(); setTimeout(layoutNow, 60); });
   $('#fullBtn')?.addEventListener('click', () => G.fullscreen.toggle());
@@ -222,7 +237,9 @@ export function initUI(game) {
   $('#mapZoomOut')?.addEventListener('click', () => { zoomMap(1 / 1.5); });
   $('#mapMe')?.addEventListener('click', () => { mapRecenter = true; selPlace = null; renderMap(); });
   $('#mapPin')?.addEventListener('click', () => { mapPinMode = !mapPinMode; $('#mapPin').classList.toggle('on', mapPinMode); $('#mapWrap').classList.toggle('pinning', mapPinMode); });
-  $('#guideX')?.addEventListener('click', () => G.stopGuide());
+  const stopGuide = e => { e.preventDefault(); e.stopPropagation(); G.stopGuide(); };
+  $('#guideX')?.addEventListener('pointerdown', stopGuide);
+  $('#guideX')?.addEventListener('click', stopGuide);
   G.setGuide = setGuide; G.stopGuide = stopGuide; initMapDrag();
   for (let i = 0; i < 5; i++) { const el = document.createElement('div'); el.className = 'bub'; $('#bubs').appendChild(el); bubs.push({ el, n: null, t: 0 }); }
 }
@@ -376,11 +393,18 @@ function ensureMaps() {
 // ---------- guide: the road route to a place you picked on the map, shown on the radar ----------
 function setGuide(place) {
   G.guide = { place, x: place.x, z: place.z, name: place.name, route: null, idx: 0, at: -99 };
+  const el = $('#guide'); el?.style.removeProperty('display'); el?.setAttribute('aria-hidden', 'false');
   updateGuide(true); toast(`Guiding you to ${place.name}. Follow the arrow and the blue line on the radar.`, 3000);
 }
-function stopGuide() { G.guide = null; $('#guide')?.classList.remove('on'); }
+function stopGuide() {
+  G.guide = null;
+  const el = $('#guide');
+  el?.classList.remove('on');
+  el?.setAttribute('aria-hidden', 'true');
+  if (el) el.style.display = 'none';
+}
 function updateGuide(force) {
-  const g = G.guide, el = $('#guide'); if (!g) { el?.classList.remove('on'); return; }
+  const g = G.guide, el = $('#guide'); if (!g) { stopGuide(); return; }
   const P = G.P, now = performance.now();
   if (Math.hypot(g.x - P.x, g.z - P.z) < 16) { toast(`You have arrived at ${g.name}.`, 3500); G.stopGuide(); return; }
   // where on the route are we? (search a window around the last index)

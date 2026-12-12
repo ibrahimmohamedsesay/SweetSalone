@@ -317,14 +317,14 @@ body.touch #wanted{top:calc(276px + env(safe-area-inset-top))}
 #stickBase.idle{opacity:.5}
 body.touch:not(.dpadmode) #dpad{display:none}
 body.touch.dpadmode #stickZone{display:none}
-body:not(.touch) .touchOnly,body:not(.canfs) .fsField{display:none}
+body:not(.touch) .touchOnly,body:not(.touch) .fsField{display:none}
 #bRide{width:54px;height:54px;font-size:12px!important;line-height:1.05;display:none}
 #bLeave{position:absolute;left:calc(12px + env(safe-area-inset-left));top:calc(64px + env(safe-area-inset-top));display:none;pointer-events:auto;min-height:44px;font-weight:800;font-size:14px;border-left:3px solid var(--g)}
 #bLeave.on{display:block}
-/* full screen buttons only where the browser offers full screen */
+/* full screen controls stay available on touch devices; unsupported browsers get an install hint */
 .fsOnly{display:none!important}
-body.canfs .fsOnly{display:flex!important}
-body.canfs #startupActions .fsOnly{display:block!important}
+body.touch .fsOnly{display:flex!important}
+body.touch #startupActions .fsOnly{display:block!important}
 #menuFull .fsOut{display:none}body.fs #menuFull .fsIn{display:none}body.fs #menuFull .fsOut{display:inline}
 /* turn your phone sideways */
 #rotate{position:fixed;inset:0;z-index:90;display:none;place-items:center;background:#07100c;color:#fff;text-align:center;padding:24px}
@@ -400,7 +400,7 @@ body.touch.land #fps{top:auto;bottom:calc(6px + env(safe-area-inset-bottom))}
   <div id="prompt" class="pill"></div>
   <div id="toast" class="pill"></div>
   <div id="fps" class="pill"></div>
-  <div id="saved" aria-live="polite">Game saved</div><div id="guide"><i id="guideArr"><svg viewBox="0 0 24 24" width="26" height="26"><path d="M12 2l8 18-8-5-8 5z" fill="#fff"/></svg></i><span id="guideTxt"></span><button id="guideX">Stop</button></div>
+  <div id="saved" aria-live="polite">Game saved</div><div id="guide" aria-hidden="true"><i id="guideArr"><svg viewBox="0 0 24 24" width="26" height="26"><path d="M12 2l8 18-8-5-8 5z" fill="#fff"/></svg></i><span id="guideTxt"></span><button id="guideX">Stop</button></div>
   <div id="keys" class="pill">WASD move · Shift run/boost · Space brake/jump · E talk/buy/enter/ride · V punch · P phone · F vehicle · H horn · R radio · M map · J jobs · C studio</div>
   <div id="needs"><div id="nFood">FOOD <u><i></i></u></div><div id="nEnergy">ENERGY <u><i></i></u></div></div>
   <div id="wanted" aria-label="Wanted level"></div>
@@ -609,6 +609,6 @@ input[type=range]{width:100%;accent-color:var(--g);height:32px}
   </div>
 </div></div>
 
-<script type="module" src="js/main.js?v=25" onerror="document.getElementById('step').textContent = location.protocol === 'file:' ? 'Open this folder with a local server (in VS Code: right-click index.html, then Open with Live Server). Browsers block game files opened straight from disk.' : 'Could not load the 3D engine from the vendor folder. Check that the vendor folder sits next to index.html, then reload.'; document.getElementById('play').textContent = 'Not loaded';"></script>
+<script type="module" src="js/main.js?v=26" onerror="document.getElementById('step').textContent = location.protocol === 'file:' ? 'Open this folder with a local server (in VS Code: right-click index.html, then Open with Live Server). Browsers block game files opened straight from disk.' : 'Could not load the 3D engine from the vendor folder. Check that the vendor folder sits next to index.html, then reload.'; document.getElementById('play').textContent = 'Not loaded';"></script>
 </body>
 </html>

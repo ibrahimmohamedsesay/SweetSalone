@@ -11,7 +11,7 @@ import { Person, DEF_YOU, DEF_TPL, randomLook } from './people.js';
 import { Vehicle, Traffic, drive, SPEC, capsuleGap } from './vehicles.js?v=5';
 import { initExtras } from './extras/gameplay.js?v=1';
 import { Sound } from './audio.js?v=2';
-import { initUI, initStudioButtons, readInput, anyOpen, closeAll, toast, say, notify, showDialog, hideDialog, isDialogOpen, updateHUD, studioFrame } from './ui.js?v=15';
+import { initUI, initStudioButtons, readInput, anyOpen, closeAll, toast, say, notify, showDialog, hideDialog, isDialogOpen, updateHUD, studioFrame } from './ui.js?v=16';
 import { createWorld, tickWorld } from './world/index.js?v=12';
 import { Multiplayer } from './multiplayer.js?v=4';
 import { createPropertySystem } from './property.js?v=4';
